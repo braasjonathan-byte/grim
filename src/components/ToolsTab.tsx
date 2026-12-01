@@ -119,7 +119,7 @@ const SETTINGS_CATEGORIES: { id: SettingsCategory; title: string; subtitle: stri
   { id: "privacy", title: "Integritet", subtitle: "Delning, synlighet och blockeringar", icon: ShieldCheck },
   { id: "appearance", title: "Utseende", subtitle: "Tema och vilka moduler som visas i menyn", icon: Palette },
   { id: "stats", title: "Statistik", subtitle: "Sektioner, viktkurva och konditionsövningar", icon: BarChart3 },
-  { id: "account", title: "Konto", subtitle: "Lösenord, biometri, köp och kontouppgifter", icon: KeyRound },
+  { id: "account", title: "Konto", subtitle: "Lösenord, biometri, köp, ladda ner din data och kontouppgifter", icon: KeyRound },
 ];
 
 const STORAGE_KEY = "grim:tools-collapsed-groups";

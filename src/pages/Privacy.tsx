@@ -12,7 +12,7 @@ const Privacy = () => {
       <main className="max-w-3xl mx-auto px-5 py-8 space-y-6">
         <header className="space-y-2">
           <h1 className="text-3xl font-bold">Integritetspolicy</h1>
-          <p className="text-sm text-muted-foreground">Senast uppdaterad: 4 juni 2026</p>
+          <p className="text-sm text-muted-foreground">Senast uppdaterad: 1 december 2026</p>
         </header>
 
         <section className="space-y-2">
@@ -61,8 +61,10 @@ const Privacy = () => {
             eller Apple Health läser vi följande efter ditt uttryckliga samtycke:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed">
-            <li><strong>Steg, aktiva och totala kalorier samt distans</strong> – för dagsöversikt och veckostatistik.</li>
-            <li><strong>Genomförda pass</strong> – så att du kan registrera dem i din träningslogg.</li>
+            <li><strong>Steg</strong> – för dagsöversikt och veckostatistik.</li>
+            <li><strong>Aktiva och totala förbrända kalorier</strong> – för dagsöversikt, kostbalans och veckostatistik.</li>
+            <li><strong>Distans</strong> – för dagsöversikt och de pass du importerar.</li>
+            <li><strong>Träningspass</strong> – så att du kan registrera dem i din träningslogg.</li>
             <li><strong>Träningsrutter</strong> – om du har gett Grim åtkomst till rutter i Health Connect visas passets karta i din träningslogg.</li>
             <li><strong>Puls och vilopuls</strong> – dygnsvärden (snitt, lägsta, högsta) och som en del av de pass du importerar.</li>
             <li><strong>Vikt</strong> – för att visa din senaste vägning.</li>
@@ -71,11 +73,21 @@ const Privacy = () => {
           <p className="text-sm leading-relaxed">
             Data läses när du öppnar appen, trycker på synka eller importerar ett pass. Om du slår på
             bakgrundssynk läser Grim även data i bakgrunden ungefär varannan timme (kräver separat
-            samtycke i Health Connect). Om du slår på det sparar Grim dina genomförda pass (typ, tid,
-            kalorier och distans) i Health Connect; inget annat skrivs. Data sparas på ditt konto och
-            delas aldrig med annonsörer eller tredje part. Du kan när som helst återkalla åtkomsten i
-            Health Connect eller Apple Health, och radera det som sparats genom att radera ditt
-            Grim-konto.
+            samtycke i Health Connect).
+          </p>
+          <p className="text-sm leading-relaxed">
+            Om du själv slår på det skriver Grim följande till Health Connect – inget annat:
+          </p>
+          <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed">
+            <li><strong>Träningspass</strong> – passtyp, start- och sluttid, förbrända aktiva kalorier och distans.</li>
+            <li><strong>Kost</strong> – per måltid och dag: kalorier, protein, fett, kolhydrater, fiber och socker.</li>
+            <li><strong>Vatten</strong> – hur mycket du har druckit per dag.</li>
+          </ul>
+          <p className="text-sm leading-relaxed">
+            Hälsodata sparas på ditt konto och delas aldrig med annonsörer eller säljs. Den används
+            inte för reklam och skickas inte till AI-tjänsterna nedan. Du kan när som helst återkalla
+            åtkomsten i Health Connect eller Apple Health, och radera det som sparats genom att radera
+            ditt Grim-konto.
           </p>
         </section>
 
@@ -96,10 +108,17 @@ const Privacy = () => {
             att driva tjänsten:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed">
-            <li>Supabase (databas, autentisering, lagring) – EU.</li>
-            <li>Google Firebase (push-aviseringar).</li>
-            <li>Stripe (betalningar för prenumeration).</li>
-            <li>Open Food Facts (näringsdata – ingen personlig data skickas).</li>
+            <li><strong>Supabase</strong> (via Lovable Cloud) – databas, inloggning, fillagring och serverfunktioner. Här lagras dina uppgifter (EU).</li>
+            <li><strong>Lovable</strong> – driftar webbappen (grim.lovable.app) och tar emot vanliga tekniska anslutningsuppgifter som IP-adress när appen laddas.</li>
+            <li><strong>Lovable AI-gateway med modeller från Google (Gemini) och OpenAI</strong> – bara när du själv använder en AI-funktion: matfoto, röst- eller textbeskrivning av mat, formcheck-video, skärmbild av pass, AI-tränaren och uppläsning av intervaller. Då skickas just det underlaget (bild, ljud, video eller text) för att ta fram svaret. Det används inte för reklam.</li>
+            <li><strong>Google Firebase</strong> – push-aviseringar (Firebase Cloud Messaging, med en enhetstoken) och kraschrapporter (Crashlytics: enhetsmodell, appversion, felinformation och ditt användar-id).</li>
+            <li><strong>Webbläsarens push-tjänst</strong> (t.ex. Google, Mozilla eller Apple) – levererar aviseringar om du slår på dem i webbappen.</li>
+            <li><strong>Google (Gmail)</strong> – skickar mejl för lösenordsåterställning till din återställningsadress.</li>
+            <li><strong>Stripe</strong> – betalningar för medlemskap/prenumeration.</li>
+            <li><strong>Open Food Facts</strong> – näringsdata vid streckkodsskanning och matsökning (bara streckkod eller sökord skickas, ingen personlig data).</li>
+            <li><strong>ExerciseDB</strong> – övningsbilder och övningssök (bara övningsnamn skickas).</li>
+            <li><strong>OpenStreetMap och CARTO</strong> – kartbilder när en importerad rutt visas (din IP-adress och kartans område).</li>
+            <li><strong>Google Fonts och Wikimedia Commons</strong> – typsnitt och vissa bilder hämtas därifrån (din IP-adress).</li>
           </ul>
         </section>
 
@@ -110,7 +129,7 @@ const Privacy = () => {
             <li>Rätta felaktiga uppgifter.</li>
             <li>Radera ditt konto och alla data ("rätten att bli glömd").</li>
             <li>Begränsa eller invända mot viss behandling.</li>
-            <li>Dataportabilitet – få ut dina data i maskinläsbart format.</li>
+            <li>Dataportabilitet – få ut dina data i maskinläsbart format: tryck på <strong>Ladda ner all din data</strong> under Profil → Inställningar → Konto så får du en JSON-fil med allt du har loggat (pass och set, kost, vatten, vikt, mål, profil m.m.).</li>
             <li>Lämna klagomål till Integritetsskyddsmyndigheten (IMY).</li>
           </ul>
           <p className="text-sm leading-relaxed">
