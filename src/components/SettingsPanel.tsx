@@ -2,7 +2,7 @@ import { lazyRetry } from "@/lib/lazyRetry";
 import { useAccessLevel } from "@/hooks/useAccessLevel";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { toast } from "sonner";
-import { Check, Loader2, ChevronDown, Smartphone, Mail, KeyRound, LogOut, Volume2, Fingerprint, BarChart3, Dumbbell, Trash2, Timer } from "lucide-react";
+import { Check, Loader2, ChevronDown, Smartphone, Mail, KeyRound, LogOut, Volume2, Fingerprint, BarChart3, Dumbbell, Trash2, Timer, Download } from "lucide-react";
 import { isFastingEnabled, setFastingEnabled } from "@/components/FastingWidget";
 import ThemePicker from "@/components/ThemePicker";
 import { getStoredThemeId } from "@/lib/themes";
@@ -78,6 +78,7 @@ const SettingsPanel = ({ userId, isAdmin, isHonorary = false, category = "all", 
 
   // Biometric unlock
   const [bioSupported, setBioSupported] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null);
   const [bioEnabled, setBioEnabled] = useState(isBiometricEnabled());
   const [bioBusy, setBioBusy] = useState(false);
   useEffect(() => { isBiometricSupported().then(setBioSupported); }, []);
@@ -481,6 +482,37 @@ const SettingsPanel = ({ userId, isAdmin, isHonorary = false, category = "all", 
             onChanged={() => setShowChangePassword(false)}
           />
         </Suspense>
+      )}
+
+      {/* Ladda ner all din data (GDPR) */}
+      {userId && inCategory("account") && (
+        <div className="border-t border-border pt-4 space-y-1.5">
+          <button
+            onClick={async () => {
+              if (exporting) return;
+              setExporting("0 %");
+              try {
+                const { buildDataExport, saveDataExport } = await import("@/lib/dataExport");
+                const data = await buildDataExport(userId, (d, t) => setExporting(`${Math.round((d / t) * 100)} %`));
+                const how = await saveDataExport(data);
+                const missing = Object.keys(data.unavailable).length;
+                toast.success(how === "shared" ? "Din data är klar att spara" : "Din data har laddats ner", {
+                  description: missing ? `${missing} tabeller kunde inte läsas och saknas i filen.` : "En JSON-fil med allt du loggat.",
+                });
+              } catch (e) {
+                if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Kunde inte exportera din data – försök igen");
+              } finally {
+                setExporting(null);
+              }
+            }}
+            disabled={!!exporting}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold bg-secondary rounded-full shadow-soft active:scale-[0.97] hover:opacity-90 transition-opacity disabled:opacity-60"
+          >
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            {exporting ? `Samlar ihop din data… ${exporting}` : "Ladda ner all din data"}
+          </button>
+          <p className="text-[11px] text-muted-foreground text-center">Pass, set, kost, vatten, vikt, mål, profil och allt annat du loggat – som en JSON-fil.</p>
+        </div>
       )}
 
       {/* Delete account */}
