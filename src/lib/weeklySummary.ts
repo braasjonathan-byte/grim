@@ -3,6 +3,7 @@ import { normalizeExerciseName } from "@/lib/exerciseNormalization";
 import { parseNum } from "@/lib/inputValidation";
 import { epley1RM } from "@/lib/strengthStats";
 import { toLocalDateKey } from "@/lib/dateUtils";
+import { hasAssistedSets } from "@/lib/prBadges";
 
 /** Ett genomfört pass med det datum det räknas till i statistiken. */
 export interface DatedCompletion { date: Date; logged_weights: unknown }
@@ -49,6 +50,8 @@ function sessionBestE1rm(lw: unknown): Map<string, { e1rm: number; kg: number; r
   for (const [name, sets] of allCheckedSets(lw)) {
     const key = cleanName(name);
     if (!key) continue;
+    // Assistans (gummiband/maskin) är inte extra vikt: mer hjälp får aldrig ge e1RM-PR.
+    if (lw && typeof lw === "object" && hasAssistedSets(lw as Record<string, unknown>, name)) continue;
     for (const s of sets) {
       const kg = parseNum(s.kg) || 0;
       const reps = Math.round(parseNum(s.reps) || 0);

@@ -40,7 +40,7 @@ import RouteMap from "@/components/RouteMap";
 import { importedRoute } from "@/lib/importedRoute";
 import { toPng } from "html-to-image";
 import SwipeableSetRow from "@/components/SwipeableSetRow";
-import { buildPrIndex, isPrWeight, prDoubleWarning } from "@/lib/prBadges";
+import { buildPrIndex, isPrWeight, prDoubleWarning, hasAssistedSets, signedBwLoad } from "@/lib/prBadges";
 import { LocalWriteGuard, fieldsEqual } from "@/lib/localWriteGuard";
 
 import { format, getISOWeek } from "date-fns";
@@ -2678,6 +2678,28 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
 
     candidates.sort((a, b) => a.sort - b.sort);
     return candidates[candidates.length - 1]?.data ?? [];
+  };
+
+  // Loggade vikter från samma (senaste) pass som findLastSetData – används för add/sub-läget
+  // (assistans) så att förslag på assisterade övningar går mot mindre hjälp.
+  const findLastLoggedWeights = (exerciseName: string): Record<string, any> | null => {
+    let bestSort = -Infinity;
+    let best: Record<string, any> | null = null;
+    archivedCompletions.forEach((archComp, index) => {
+      const lw = archComp.logged_weights as Record<string, any> | null;
+      if (getExerciseSetDataFromWeights(lw, exerciseName).length === 0) return;
+      const sort = -1000000 + index;
+      if (sort >= bestSort) { bestSort = sort; best = lw; }
+    });
+    Object.entries(completions).forEach(([key, comp], index) => {
+      if (!comp?.done) return;
+      const lw = comp.logged_weights as Record<string, any> | null;
+      if (getExerciseSetDataFromWeights(lw, exerciseName).length === 0) return;
+      const [weekRaw, ...dayParts] = key.split("-");
+      const sort = getCompletionSortValue(Number(comp.week ?? weekRaw), comp.day ?? dayParts.join("-"), index);
+      if (sort >= bestSort) { bestSort = sort; best = lw; }
+    });
+    return best;
   };
 
   // RPE från samma (senaste) pass som findLastSetData, alignat mot arbetsset (utan uppvärmning).
@@ -8081,7 +8103,14 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                                     const firstHeavyIdx = parts.findIndex((x) => isHeavyCompound(parseExerciseWeight(x).name));
                                     const workKgNum = parseNum(planSetData.find((x) => x?.kg)?.kg || defKg || prevSets.find((x) => x.kg)?.kg || "");
                                     const ramp = !isBodyweight && !isWeightedBw && firstHeavyIdx === i && !typesHere.includes("w") && !setsStrPlan.includes("1") ? warmupRamp(workKgNum) : [];
-                                    const rpeSug = suggestFromRpe(prevSets.map((x) => ({ kg: parseNum(x.kg || "0") || 0, reps: parseNum(x.reps || "0") || 0 })), findLastWorkRpes(partName));
+                                    // Assistans (minusläge eller negativ vikt): räkna med signerad last så att
+                                    // «framsteg» betyder mindre hjälp och aldrig mer.
+                                    const prevNegKg = prevSets.some((x) => parseNum(x.kg || "0") < 0);
+                                    const rpeAssisted = isWeightedBw && (prevNegKg || hasAssistedSets(findLastLoggedWeights(partName), partName) || hasAssistedSets(lwHere, partName));
+                                    const rpeSug = suggestFromRpe(prevSets.map((x) => {
+                                      const kgRaw = parseNum(x.kg || "0") || 0;
+                                      return { kg: rpeAssisted ? signedBwLoad(kgRaw, "sub", partName) : kgRaw, reps: parseNum(x.reps || "0") || 0 };
+                                    }), findLastWorkRpes(partName), { assisted: rpeAssisted });
                                     const leadIn = <ExerciseLeadIn key="leadin" prevSummary={prevSummary} ramp={ramp} onAddRamp={() => { void addWarmupRamp(plan.id, i, partName, plan.week, plan.day, ramp, setsCountPlan); }}
                                       rpeSuggestion={rpeSug && !setsStrPlan.includes("1") ? { label: rpeSug.label, rpe: rpeSug.rpe } : null}
                                       onAcceptRpe={rpeSug ? () => { void updateCompletionWeights(plan.week, plan.day, (existing) => {
@@ -8091,7 +8120,9 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                                         const data = Array.from({ length: setsCountPlan }, (_, k) => {
                                           const c = cur[k] || { kg: "", reps: "" };
                                           if (types[k] === "w") return c;
-                                          return { ...c, kg: rpeSug.kg > 0 ? String(rpeSug.kg) : (c.kg || ""), reps: String(rpeSug.reps) };
+                                          // Assisterat: spara i samma form som förra passet (negativ vikt, eller hjälp i minusläge).
+                                          const sugKg = rpeAssisted ? String(prevNegKg ? rpeSug.kg : Math.abs(Math.min(0, rpeSug.kg))) : (rpeSug.kg > 0 ? String(rpeSug.kg) : (c.kg || ""));
+                                          return { ...c, kg: sugKg, reps: String(rpeSug.reps) };
                                         });
                                         const out = { ...existing, [`__setdata__${partName}`]: JSON.stringify(data) };
                                         delete out[`__copied_ex__${partName}`];
@@ -8125,7 +8156,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                                            label={setLabel(sTypes, si)}
                                            setType={getSetType(loggedWeights, partName, si)}
                                            done={isSetDone}
-                                           isPR={!isBodyweight && isPrWeight(prIndex, partName, saved?.kg)}
+                                           isPR={!isBodyweight && isPrWeight(prIndex, partName, saved?.kg, isWeightedBw ? currentBwMode : null)}
                                            celebrationKey={`${partName}-${si}-${saved?.kg ?? ""}`}
                                            onToggle={() => toggleSetDone(plan.week, plan.day, partName, si, setsCountPlan, inheritedKg, tapReps)}
                                            onCycleType={() => { void updateCompletionWeights(plan.week, plan.day, (existing) => { const next = withSetType(getSetTypes(existing, partName), si, nextSetType(getSetType(existing, partName, si)), setsCountPlan); const out = { ...existing }; if (next) out[SET_TYPE_KEY(partName)] = next; else delete out[SET_TYPE_KEY(partName)]; return out; }); }}

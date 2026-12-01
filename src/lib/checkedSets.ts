@@ -6,7 +6,7 @@ import { getSetTypes } from "@/lib/setTypes";
  * only checked-off sets (`__sets__<name>` = "1" at that index). Legacy rows that
  * never had check marks count when they carry real values. Implausible values never count.
  */
-export type CheckedSet = { kg: string; reps: string; warmup?: boolean };
+export type CheckedSet = { kg: string; reps: string; warmup?: boolean; index?: number };
 
 const parseRows = (raw: unknown): any[] => {
   try {
@@ -19,7 +19,7 @@ const parseRows = (raw: unknown): any[] => {
  * Uppvärmningsset (settyp "w") räknas aldrig i volym, PR eller e1RM.
  * Skicka `includeWarmups: true` för att lista dem (t.ex. historik), då med `warmup: true`.
  */
-export function checkedSetsFor(lw: Record<string, any>, name: string, opts?: { includeWarmups?: boolean }): CheckedSet[] {
+export function checkedSetsFor(lw: Record<string, any>, name: string, opts?: { includeWarmups?: boolean; withIndex?: boolean }): CheckedSet[] {
   const types = getSetTypes(lw, name);
   const rows = parseRows(lw[`__setdata__${name}`]);
   const hasMarks = Object.prototype.hasOwnProperty.call(lw, `__sets__${name}`);
@@ -32,7 +32,9 @@ export function checkedSetsFor(lw: Record<string, any>, name: string, opts?: { i
     if (!isPlausibleSet(kg, reps)) return;
     const warmup = types[i] === "w";
     if (warmup && !opts?.includeWarmups) return;
-    out.push(warmup ? { kg, reps, warmup } : { kg, reps });
+    const row: CheckedSet = warmup ? { kg, reps, warmup } : { kg, reps };
+    if (opts?.withIndex) row.index = i;
+    out.push(row);
   });
   return out;
 }

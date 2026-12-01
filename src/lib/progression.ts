@@ -46,6 +46,7 @@ export function suggestProgression(last: PSet[], targetReps?: number): { kg: num
 export function suggestFromRpe(
   last: PSet[],
   rpes: (number | null)[],
+  opts?: { assisted?: boolean },
 ): { kg: number; reps: number; label: string; rpe: number } | null {
   const pairs = last
     .map((s, i) => ({ ...s, rpe: rpes[i] ?? null }))
@@ -56,6 +57,22 @@ export function suggestFromRpe(
   const reps = Math.min(...top.map((s) => s.reps));
   const rpe = Math.max(...top.map((s) => s.rpe as number));
   const f = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
+  // Assisterade övningar: kg är signerad last (−20 = 20 kg hjälp). Bästa = minst hjälp.
+  // Framsteg = mindre hjälp, aldrig mer.
+  if (opts?.assisted && topKg < 0) {
+    const help = -topKg;
+    if (rpe <= 7) {
+      const inc = help <= 20 ? 2.5 : 5;
+      const next = Math.max(0, Math.round((help - inc) * 100) / 100);
+      return next === 0
+        ? { kg: 0, reps, rpe, label: `Utan hjälp × ${reps}` }
+        : { kg: -next, reps, rpe, label: `−${f(help - next)} kg hjälp → ${f(next)} kg hjälp × ${reps}` };
+    }
+    if (rpe <= 8.5) return { kg: topKg, reps: reps + 1, rpe, label: `+1 rep → ${f(help)} kg hjälp × ${reps + 1}` };
+    if (rpe < 9.5) return { kg: topKg, reps, rpe, label: `Håll ${f(help)} kg hjälp × ${reps}` };
+    const more = Math.max(help + 2.5, Math.ceil((help * 1.05) / 2.5) * 2.5);
+    return { kg: -more, reps, rpe, label: `+${f(more - help)} kg hjälp → ${f(more)} kg hjälp × ${reps}` };
+  }
   if (topKg <= 0) {
     return rpe <= 8.5
       ? { kg: 0, reps: reps + 1, rpe, label: `+1 rep (${reps + 1})` }

@@ -1,6 +1,6 @@
 import { getSetTypes } from "@/lib/setTypes";
 import { isPlausibleSet, parseNum } from "@/lib/inputValidation";
-import { isPrWeight, type PrIndex } from "@/lib/prBadges";
+import { isPrWeight, bwModeFor, isAssistedName, type PrIndex } from "@/lib/prBadges";
 import {
   getCardioDistUnit,
   getCardioModes,
@@ -269,11 +269,14 @@ export function summarizeCompletion(
       exercises.add(name);
       // Uppvärmningsset räknas som set men aldrig i volym eller PR.
       if (typeFlags[i] === "w") return;
-      if (isFinite(kg) && kg > 0 && isFinite(reps) && reps > 0) volumeKg += kg * reps;
-      if (prIndex && isPrWeight(prIndex, name, kg)) prExercises.add(name);
+      const bwMode = bwModeFor(lw, key.substring("__setdata__".length), i);
+      // Assistans (minusläge/assisterad övning) är hjälp, inte lyft vikt: ingen volym.
+      const assistedSet = bwMode === "sub" || isAssistedName(name);
+      if (!assistedSet && isFinite(kg) && kg > 0 && isFinite(reps) && reps > 0) volumeKg += kg * reps;
+      if (prIndex && isPrWeight(prIndex, name, row?.kg as string | number | undefined, bwMode)) prExercises.add(name);
       const st = (exerciseStats[name] ||= { maxKg: 0, repsAtMax: 0, volumeKg: 0, bestReps: 0, sets: 0 });
       st.sets += 1;
-      const k = isFinite(kg) && kg > 0 ? kg : 0;
+      const k = !assistedSet && isFinite(kg) && kg > 0 ? kg : 0;
       const r = isFinite(reps) && reps > 0 ? reps : 0;
       st.volumeKg += k * r;
       if (r > st.bestReps) st.bestReps = r;
