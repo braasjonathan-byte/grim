@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Droplet, Plus } from "lucide-react";
 import { hapticLight } from "@/lib/haptics";
+import { saveWater, pendingWater } from "@/lib/offlineNutrition";
+import { NUTRITION_FLUSHED_EVENT } from "@/hooks/useOfflineSync";
+import { toast } from "sonner";
 
 interface Props { userId: string; dateKey: string; goalMl: number }
 
@@ -14,9 +17,20 @@ export default function WaterTracker({ userId, dateKey, goalMl }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    supabase.from("water_logs").select("amount_ml").eq("user_id", userId).eq("log_date", dateKey).maybeSingle()
-      .then(({ data }) => { if (!cancelled) setMl(data?.amount_ml ?? 0); });
-    return () => { cancelled = true; };
+    const load = () => {
+      // En köad (offline) ändring är nyare än serverns värde tills den synkats.
+      const queued = pendingWater(userId, dateKey);
+      if (queued !== null) setMl(queued);
+      supabase.from("water_logs").select("amount_ml").eq("user_id", userId).eq("log_date", dateKey).maybeSingle()
+        .then(({ data, error }) => {
+          if (cancelled || error) return;
+          const stillQueued = pendingWater(userId, dateKey);
+          setMl(stillQueued ?? data?.amount_ml ?? 0);
+        }, () => { /* offline: behåll köat/visat värde */ });
+    };
+    load();
+    window.addEventListener(NUTRITION_FLUSHED_EVENT, load);
+    return () => { cancelled = true; window.removeEventListener(NUTRITION_FLUSHED_EVENT, load); };
   }, [userId, dateKey]);
 
   function setAmount(next: number) {
@@ -24,10 +38,9 @@ export default function WaterTracker({ userId, dateKey, goalMl }: Props) {
     setMl(next);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      supabase.from("water_logs").upsert(
-        { user_id: userId, log_date: dateKey, amount_ml: next, updated_at: new Date().toISOString() },
-        { onConflict: "user_id,log_date" },
-      ).then(({ error }) => { if (error) console.error("water save failed", error); });
+      void saveWater(userId, dateKey, next).then(({ error }) => {
+        if (error) { console.error("water save failed", error); toast.error("Kunde inte spara vattnet – försök igen"); }
+      });
     }, 800);
   }
 

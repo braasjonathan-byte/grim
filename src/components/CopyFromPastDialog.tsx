@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { insertMealLogs, deleteMealLogs } from "@/lib/offlineNutrition";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -65,13 +66,13 @@ const CopyFromPastDialog = ({ open, onOpenChange, userId, dateKey, onCopied }: P
     const pick = rows.filter((r) => selected.has(r.id));
     if (!pick.length) return;
     const insert = pick.map(({ id, created_at, ...r }: any) => ({ ...r, log_date: dateKey }));
-    const { data, error } = await supabase.from("meal_logs").insert(insert).select("id");
+    const { data, error } = await insertMealLogs(insert);
     if (error) { toast({ title: "Kunde inte kopiera", description: error.message, variant: "destructive" }); return; }
     onOpenChange(false);
     onCopied();
     const ids = (data || []).map((d) => d.id);
     showUndoToast(`Kopierade ${pick.length} livsmedel`, async () => {
-      if (ids.length) await supabase.from("meal_logs").delete().in("id", ids);
+      if (ids.length) await deleteMealLogs(ids);
       onCopied();
     });
   });

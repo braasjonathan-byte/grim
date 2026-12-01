@@ -103,3 +103,42 @@ export async function endOngoingWorkout() {
 export function cleanupStaleOngoingWorkout() {
   if (localStorage.getItem(STATE_KEY) && !readState()) void endOngoingWorkout();
 }
+
+/** Flik ur notisens `extra.url` (t.ex. "/?tab=workout"). Null om den saknas eller är okänd. */
+export function tabFromNotificationUrl(url: unknown): string | null {
+  if (typeof url !== "string" || !url) return null;
+  try {
+    const u = new URL(url, "https://grim.local");
+    const tab = u.searchParams.get("tab");
+    return tab && /^[a-z]+$/.test(tab) ? tab : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lyssna på tryck på lokala notiser (pågående pass, «Vilan är slut») och
+ * navigera till fliken i `extra.url` utan att ladda om appen.
+ * Returnerar en städfunktion.
+ */
+export function listenForNotificationTaps(onTab: (tab: string) => void): () => void {
+  let removed = false;
+  let handle: { remove: () => Promise<void> | void } | null = null;
+  void (async () => {
+    try {
+      const loaded = await ln();
+      const p = loaded?.plugin;
+      if (!p || removed) return;
+      const h = await p.addListener("localNotificationActionPerformed", (action) => {
+        const tab = tabFromNotificationUrl(action?.notification?.extra?.url);
+        if (tab) onTab(tab);
+      });
+      if (removed) void h.remove();
+      else handle = h;
+    } catch { /* best effort */ }
+  })();
+  return () => {
+    removed = true;
+    if (handle) void handle.remove();
+  };
+}

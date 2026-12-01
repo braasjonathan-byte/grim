@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { countCheckmarks, logDestructiveWrite } from "@/lib/completionGuard";
+import { toast } from "sonner";
 
 interface PendingUpsert {
   table: string;
@@ -14,7 +15,9 @@ const QUEUE_KEY = "grim_offline_queue";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** Träningsloggar får vänta längre (flera dagar utan täckning) – replay skyddas av isSafeToReplay. */
 const MAX_AGE_WORKOUT_MS = 7 * 24 * 60 * 60 * 1000;
-const maxAgeFor = (table: string) => (table === "workout_completions" ? MAX_AGE_WORKOUT_MS : MAX_AGE_MS);
+/** Kost- och vattenloggar köas lika länge som träningen (flera dagar utan täckning). */
+const LONG_LIVED = new Set(["workout_completions", "meal_logs", "water_logs"]);
+const maxAgeFor = (table: string) => (LONG_LIVED.has(table) ? MAX_AGE_WORKOUT_MS : MAX_AGE_MS);
 
 function getQueue(): PendingUpsert[] {
   try {
@@ -32,13 +35,53 @@ export function belongsTo(item: { data: Record<string, unknown> }, userId: strin
 
 const QUEUE_EVENT = "grim-offline-queue-changed";
 
-function saveQueue(queue: PendingUpsert[]) {
-  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+/** Lokala ögonblicksbilder (useDataSnapshots) är det som först får ge plats åt offlinekön. */
+const SNAPSHOT_KEY = "grim_data_snapshots";
+let lastFullWarning = 0;
+
+function writeQueue(json: string): boolean {
+  try {
+    localStorage.setItem(QUEUE_KEY, json);
+    return true;
+  } catch {
+    // Lagringen är full: släpp äldre lokala ögonblicksbilder (bara en reservkopia
+    // av data som redan finns i molnet) och försök igen.
+    try {
+      const raw = localStorage.getItem(SNAPSHOT_KEY);
+      const snaps = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(snaps) && snaps.length > 1) localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snaps.slice(-1)));
+      else localStorage.removeItem(SNAPSHOT_KEY);
+    } catch {
+      try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* ignore */ }
+    }
+    try {
+      localStorage.setItem(QUEUE_KEY, json);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/** Returns false when the queue could not be stored (storage full); the user is told. */
+function saveQueue(queue: PendingUpsert[]): boolean {
+  const ok = writeQueue(JSON.stringify(queue));
+  if (!ok) {
+    console.warn("[Grim][offline-queue] localStorage full – could not persist queue");
+    const now = Date.now();
+    if (now - lastFullWarning > 30000) {
+      lastFullWarning = now;
+      try {
+        toast.error("Telefonens lagring är full – det du loggade offline kunde inte sparas. Anslut till nätet och logga igen, eller frigör utrymme.", { duration: 8000 });
+      } catch { /* non-browser */ }
+    }
+  }
   try {
     window.dispatchEvent(new CustomEvent(QUEUE_EVENT));
   } catch {
     // non-browser environment
   }
+  return ok;
 }
 
 /** Pending (not yet synced) rows for a table — lets a reload show writes still in the queue. */
@@ -82,18 +125,20 @@ export function useOfflineStatus() {
   return { online, pending };
 }
 
-export function queueOfflineUpsert(table: string, data: Record<string, unknown>, onConflict: string) {
+export function queueOfflineUpsert(table: string, data: Record<string, unknown>, onConflict: string): boolean {
   const queue = getQueue();
   // Keep only the newest pending write per row so an older snapshot can never
   // replay on top of a newer one.
-  const sameRow = (item: PendingUpsert) =>
-    item.table === table &&
-    item.data.user_id === data.user_id &&
-    item.data.week === data.week &&
-    item.data.day === data.day;
-  const filtered = table === "workout_completions" ? queue.filter((i) => !sameRow(i)) : queue;
+  const sameRow = (item: PendingUpsert) => {
+    if (item.table !== table || item.data.user_id !== data.user_id) return false;
+    if (table === "workout_completions") return item.data.week === data.week && item.data.day === data.day;
+    if (table === "water_logs") return item.data.log_date === data.log_date;
+    if (table === "meal_logs") return !!data.id && item.data.id === data.id;
+    return false;
+  };
+  const filtered = queue.filter((i) => !sameRow(i));
   filtered.push({ table, data, onConflict, timestamp: Date.now() });
-  saveQueue(filtered);
+  return saveQueue(filtered);
 }
 
 export function dequeueOfflineUpsert(table: string, match: Partial<Record<string, unknown>>) {
@@ -160,6 +205,8 @@ async function isSafeToReplay(item: PendingUpsert): Promise<boolean> {
 
 /** Dispatched after queued workout_completions rows have been replayed, so open views can refetch instead of showing a pre-flush snapshot. */
 export const OFFLINE_FLUSHED_EVENT = "grim:offline-queue-flushed";
+/** Dispatched after queued meal/water rows reached the backend. */
+export const NUTRITION_FLUSHED_EVENT = "grim:offline-nutrition-flushed";
 
 let flushing = false;
 async function flushQueue() {
@@ -181,6 +228,7 @@ async function flushQueueInner(queue: PendingUpsert[]) {
   const now = Date.now();
   const remaining: PendingUpsert[] = [];
   let replayedWorkoutRows = 0;
+  const replayedTables = new Set<string>();
 
   for (const item of queue) {
     if (!belongsTo(item, currentUserId)) { remaining.push(item); continue; }
@@ -205,8 +253,9 @@ async function flushQueueInner(queue: PendingUpsert[]) {
         .upsert(item.data as any, { onConflict: item.onConflict });
       if (error) {
         remaining.push(item);
-      } else if (item.table === "workout_completions") {
-        replayedWorkoutRows++;
+      } else {
+        replayedTables.add(item.table);
+        if (item.table === "workout_completions") replayedWorkoutRows++;
       }
     } catch {
       remaining.push(item);
@@ -215,7 +264,13 @@ async function flushQueueInner(queue: PendingUpsert[]) {
 
   // Behåll skrivningar som köades medan flushen pågick (nyare per rad vinner).
   const added = getQueue().filter((q) => !queue.some((o) => o.timestamp === q.timestamp && o.table === q.table && JSON.stringify(o.data) === JSON.stringify(q.data)));
-  const merged = remaining.filter((r) => !added.some((a) => a.table === "workout_completions" && r.table === a.table && a.data.user_id === r.data.user_id && a.data.week === r.data.week && a.data.day === r.data.day));
+  const sameKey = (a: PendingUpsert, r: PendingUpsert) => {
+    if (a.table !== r.table || a.data.user_id !== r.data.user_id) return false;
+    if (a.table === "workout_completions") return a.data.week === r.data.week && a.data.day === r.data.day;
+    if (a.table === "water_logs") return a.data.log_date === r.data.log_date;
+    return false;
+  };
+  const merged = remaining.filter((r) => !added.some((a) => sameKey(a, r)));
   saveQueue([...merged, ...added]);
 
   // Tell open views that queued rows reached the backend, so they refetch
@@ -223,6 +278,13 @@ async function flushQueueInner(queue: PendingUpsert[]) {
   if (replayedWorkoutRows > 0) {
     try {
       window.dispatchEvent(new CustomEvent(OFFLINE_FLUSHED_EVENT));
+    } catch {
+      // non-browser environment
+    }
+  }
+  if (replayedTables.has("meal_logs") || replayedTables.has("water_logs")) {
+    try {
+      window.dispatchEvent(new CustomEvent(NUTRITION_FLUSHED_EVENT));
     } catch {
       // non-browser environment
     }

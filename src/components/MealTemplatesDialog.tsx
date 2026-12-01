@@ -2,6 +2,7 @@ import { firstClick } from "@/lib/clickGuard";
 import { useEffect, useState } from "react";
 import { X, Loader2, BookmarkPlus, Trash2, Check } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { insertMealLogs } from "@/lib/offlineNutrition";
 import { toast } from "sonner";
 import { toLocalDateKey } from "@/lib/dateUtils";
 
@@ -131,7 +132,7 @@ const MealTemplatesDialog = ({ open, onClose, userId, currentMealSlots, currentD
       custom_food_id: i.custom_food_id ?? null,
       recipe_id: i.recipe_id ?? null,
     }));
-    const { error } = await supabase.from("meal_logs").insert(rows as any);
+    const { error } = await insertMealLogs(rows as any);
     if (error) {
       toast.error("Kunde inte använda mallen");
       return;

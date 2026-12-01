@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { deleteMealLogs } from "@/lib/offlineNutrition";
 import { ChevronDown, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,7 +39,7 @@ export default function DayGoalSuggestions({ userId, dateKey, remaining, slots, 
       const ids = await saveDayGoalSuggestion(userId, dateKey, destination, items);
       onSaved(); setOpen(false);
       showUndoToast(`Loggade ${items.length} livsmedel i ${destination}`, async () => {
-        const result = await supabase.from("meal_logs").delete().eq("user_id", userId).in("id", ids);
+        const result = await deleteMealLogs(ids);
         if (result.error) throw result.error;
         onSaved();
       });

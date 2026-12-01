@@ -34,6 +34,7 @@ import TourPrompt from "@/components/TourPrompt";
 import { getModules, MODULES_EVENT } from "@/lib/modules";
 import PullToRefresh from "@/components/PullToRefresh";
 import { hapticLight } from "@/lib/haptics";
+import { listenForNotificationTaps } from "@/lib/workoutOngoing";
 import { ensureUnlocked, isBiometricEnabled, parkBiometricSession } from "@/lib/biometric";
 import { Capacitor } from "@capacitor/core";
 import { logCrashlyticsMessage, recordError, setCrashlyticsUserId } from "@/lib/crashlytics";
@@ -368,6 +369,11 @@ const Index = () => {
   usePushNotifications(user?.id ?? null);
   useNativePush(user?.id ?? null);
   useOfflineSync();
+  // Tryck på pass-/vilonotisen öppnar fliken i notisens extra.url (t.ex. Träning).
+  useEffect(() => listenForNotificationTaps((t) => {
+    const resolved = t === "friends" || t === "chat" ? "social" : t === "profile" || t === "settings" ? "calc" : t;
+    if (["home", "workout", "nutrition", "social", "calc", "stats"].includes(resolved)) setTab(resolved as Tab);
+  }), [setTab]);
   useDataSnapshots(user?.id ?? null);
 
   useEffect(() => {

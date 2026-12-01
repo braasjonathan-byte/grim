@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { insertMealLogs } from "@/lib/offlineNutrition";
 import type { PickedItem } from "@/components/FoodPickerDialog";
 import { isPlausibleMealLog } from "@/lib/inputValidation";
 import { pickMicros } from "@/lib/micronutrients";
@@ -45,13 +46,13 @@ export async function loadDayGoalFoods(userId: string, dateKey: string): Promise
 
 export async function saveDayGoalSuggestion(userId: string, dateKey: string, meal: string, items: PickedItem[]): Promise<string[]> {
   if (!meal || !items.length || items.some(item => !isPlausibleMealLog(item))) throw new Error("Förslaget innehåller en ogiltig mängd.");
-  const { data, error } = await supabase.from("meal_logs").insert(items.map(item => ({
+  const { data, error } = await insertMealLogs(items.map(item => ({
     user_id: userId, log_date: dateKey, meal_type: meal, item_name: item.name, amount: item.amount, unit: item.unit,
     kcal: item.kcal, protein_g: item.protein_g, fat_g: item.fat_g, carbs_g: item.carbs_g, fiber_g: item.fiber_g ?? 0,
     food_id: item.source === "food" ? item.id : null, custom_food_id: item.source === "custom_food" ? item.id : null,
     recipe_id: item.source === "recipe" ? item.id : null, sugar_g: item.sugar_g ?? null, nova_group: item.nova_group ?? null,
     ...(item.micros ?? {}),
-  }))).select("id");
+  })));
   if (error || !data?.length) throw new Error("Förslaget kunde inte sparas. Det finns kvar så att du kan försöka igen.");
   return data.map(row => row.id);
 }

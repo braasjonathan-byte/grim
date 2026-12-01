@@ -12,7 +12,8 @@ import { getWorkoutDistanceKm } from "@/lib/workoutDistance";
 import { challengePhase } from "@/lib/socialConversation";
 import { format } from "date-fns";
 import { sv } from "date-fns/locale";
-import { parseDateKeyNoonUtc } from "@/lib/dateUtils";
+import { parseDateKeyNoonUtc, toLocalDateKey } from "@/lib/dateUtils";
+import { getCompletionStatsDate } from "@/components/WorkoutStats";
 
 type Metric = "pass" | "days" | "distance" | "volume";
 
@@ -151,11 +152,21 @@ export default function FriendChallenges({ userId }: Props) {
       if (partsError) { setStandingError(challenge.id); return; }
       const ids = (parts || []).map(p => p.user_id);
       const [{ data: profiles, error: profileError }, { data: completions, error: completionError }] = await Promise.all([
-        supabase.from("profiles").select("user_id, nickname").in("user_id", ids),
-        supabase.from("workout_completions").select("user_id, logged_distance_km, logged_weights").in("user_id", ids).eq("done", true).gte("updated_at", `${challenge.start_date}T00:00:00Z`).lte("updated_at", `${challenge.end_date}T23:59:59Z`),
+        supabase.from("profiles").select("user_id, nickname, plan_start_date").in("user_id", ids),
+        // Passets datum (planvecka + veckodag, eller fristående datum) avgör, inte updated_at.
+        // Ett pass sparas aldrig före sitt datum, så updated_at ≥ startdatum (minus en dag för tidszon) räcker som grovfilter.
+        supabase.from("workout_completions").select("user_id, week, day, done, skipped, updated_at, logged_distance_km, logged_weights").in("user_id", ids).eq("done", true).gte("updated_at", `${toLocalDateKey(new Date(parseDateKeyNoonUtc(challenge.start_date).getTime() - 86400000))}T00:00:00Z`),
       ]);
       if (profileError || completionError) { setStandingError(challenge.id); return; }
-      setStandings(prev => ({ ...prev, [challenge.id]: (profiles || []).map(p => ({ userId: p.user_id, nickname: p.nickname, value: (completions || []).filter(row => row.user_id === p.user_id).reduce((sum, row) => sum + (challenge.metric === "distance" ? getWorkoutDistanceKm({ loggedDistanceKm: row.logged_distance_km, loggedWeights: row.logged_weights as never, planDetails: null }) : summarizeCompletion(row.logged_weights).volumeKg / 1000), 0) })).sort((a, b) => b.value - a.value) }));
+      const planStartByUser = new Map((profiles || []).map(p => [p.user_id, p.plan_start_date ? new Date(`${p.plan_start_date}T00:00:00`) : null]));
+      const inChallenge = (row: { user_id: string; week: number; day: string; done: boolean; skipped: boolean; updated_at: string }) => {
+        const d = getCompletionStatsDate(row, planStartByUser.get(row.user_id) ?? null);
+        if (!d) return false;
+        const key = toLocalDateKey(d);
+        return key >= challenge.start_date && key <= challenge.end_date;
+      };
+      const dated = (completions || []).filter(inChallenge);
+      setStandings(prev => ({ ...prev, [challenge.id]: (profiles || []).map(p => ({ userId: p.user_id, nickname: p.nickname, value: dated.filter(row => row.user_id === p.user_id).reduce((sum, row) => sum + (challenge.metric === "distance" ? getWorkoutDistanceKm({ loggedDistanceKm: row.logged_distance_km, loggedWeights: row.logged_weights as never, planDetails: null }) : summarizeCompletion(row.logged_weights).volumeKg / 1000), 0) })).sort((a, b) => b.value - a.value) }));
     }
 
   }, []);

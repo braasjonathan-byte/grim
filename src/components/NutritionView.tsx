@@ -9,6 +9,8 @@ import { loadStoredHealthDays } from "@/lib/healthSync";
 import { firstClick, exclusive } from "@/lib/clickGuard";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { insertMealLogs, deleteMealLogs, withPendingMealLogs } from "@/lib/offlineNutrition";
+import { NUTRITION_FLUSHED_EVENT } from "@/hooks/useOfflineSync";
 import { ChevronLeft, ChevronRight, Plus, Target, Trash2, Pencil, GripVertical, ChefHat, Bookmark, MoreHorizontal, CopyPlus, Zap, BookmarkPlus, ArrowRightLeft, Copy, Sparkles, Flame, TrendingUp, Camera } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -281,7 +283,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     setQuickSaving(true);
     const num = (v: string) => validateNumber(v, QUICK_MACRO).value ?? 0;
     const kcal = parseDecimal(quick.kcal);
-    const { error } = await supabase.from("meal_logs").insert({
+    const { error } = await insertMealLogs({
       user_id: userId, log_date: dateKey, meal_type: quickMeal,
       item_name: quick.name.trim() || "Snabbpost", amount: 1, unit: "portion",
       kcal, protein_g: num(quick.protein), fat_g: num(quick.fat), carbs_g: num(quick.carbs), fiber_g: 0,
@@ -326,7 +328,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     const d = dayOffset === 0 ? new Date() : new Date(date);
     if (dayOffset !== 0) d.setDate(d.getDate() + dayOffset);
     const { id, created_at, ...rest } = row;
-    const { error } = await supabase.from("meal_logs").insert({ ...rest, log_date: toLocalDateKey(d) });
+    const { error } = await insertMealLogs({ ...rest, log_date: toLocalDateKey(d) });
     if (error) { toast({ title: "Fel", description: error.message, variant: "destructive" }); return; }
     toast({ title: dayOffset === 0 ? "Kopierad till idag" : "Kopierad till nästa dag" });
     setEditingLog(null);
@@ -392,8 +394,16 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       supabase.from("nutrition_goals").select("*").eq("user_id", userId).maybeSingle(),
       supabase.from("meal_logs").select("*").eq("user_id", userId).eq("log_date", toLocalDateKey(y)).order("created_at"),
     ]);
-    if (logsR.error || goalsR.error || yR.error) { setLoadError(true); return; }
-    setLogs((logsR.data as MealLog[]) || []);
+    if (logsR.error || goalsR.error || yR.error) {
+      // Utan nät: visa åtminstone det som loggats offline och väntar i kön.
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setLogs((prev) => withPendingMealLogs(prev as MealLog[], userId, dateKey));
+        setLoaded(true);
+        return;
+      }
+      setLoadError(true); return;
+    }
+    setLogs(withPendingMealLogs((logsR.data as MealLog[]) || [], userId, dateKey));
     setYesterdayLogs(yR.data || []);
     if (goalsR.data) {
       setTargets({ kcal: goalsR.data.daily_kcal, protein_g: goalsR.data.protein_g, fat_g: goalsR.data.fat_g, carbs_g: goalsR.data.carbs_g, fiber_g: goalsR.data.fiber_g ?? null });
@@ -417,7 +427,8 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     const onGoals = () => { load(); };
     window.addEventListener(ADAPTIVE_CHANGED_EVENT, onAdaptive);
     window.addEventListener(NUTRITION_GOALS_SAVED_EVENT, onGoals);
-    return () => { window.removeEventListener(ADAPTIVE_CHANGED_EVENT, onAdaptive); window.removeEventListener(NUTRITION_GOALS_SAVED_EVENT, onGoals); };
+    window.addEventListener(NUTRITION_FLUSHED_EVENT, onGoals);
+    return () => { window.removeEventListener(ADAPTIVE_CHANGED_EVENT, onAdaptive); window.removeEventListener(NUTRITION_GOALS_SAVED_EVENT, onGoals); window.removeEventListener(NUTRITION_FLUSHED_EVENT, onGoals); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, dateKey]);
 
@@ -514,12 +525,12 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     // Direktknappen hoppar över bekräftelsen – ångra-notisen räcker.
     if (!skipConfirm && !window.confirm(`Kopiera ${label} från igår?`)) return;
     const insert = rows.map(({ id, created_at, ...r }: any) => ({ ...r, log_date: dateKey }));
-    const { data, error } = await supabase.from("meal_logs").insert(insert).select("id");
+    const { data, error } = await insertMealLogs(insert);
     if (error) { toast({ title: "Kunde inte kopiera", description: error.message, variant: "destructive" }); return; }
     load();
     const ids = (data || []).map((d) => d.id);
     showUndoToast(`Kopierade ${rows.length} livsmedel från igår`, async () => {
-      if (ids.length) await supabase.from("meal_logs").delete().in("id", ids);
+      if (ids.length) await deleteMealLogs(ids);
       load();
     });
   }
@@ -585,7 +596,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     if (!firstClick(`add:${dateKey}:${meal}:${item.name}:${item.amount}:${item.unit}`)) return;
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const isUuid = typeof item.id === "string" && UUID_RE.test(item.id);
-    const { error } = await supabase.from("meal_logs").insert({
+    const { error } = await insertMealLogs({
       user_id: userId, log_date: dateKey, meal_type: meal, item_name: item.name,
       amount: item.amount, unit: item.unit,
       kcal: item.kcal, protein_g: item.protein_g, fat_g: item.fat_g, carbs_g: item.carbs_g,
@@ -603,13 +614,16 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
   }
 
   async function removeLog(id: string) {
-    const { data: rows } = await supabase.from("meal_logs").select("*").eq("id", id);
+    const local: any = logs.find((l) => l.id === id);
+    const { data: rows } = local ? { data: [local] } : await supabase.from("meal_logs").select("*").eq("id", id);
     const row: any = rows?.[0];
-    await supabase.from("meal_logs").delete().eq("id", id);
+    const { error } = await deleteMealLogs([id]);
+    if (error) { toast({ title: "Kunde inte ta bort", description: "Kontrollera anslutningen och försök igen.", variant: "destructive" }); return; }
+    setLogs((prev) => prev.filter((l) => l.id !== id));
     load();
     if (row) {
       showUndoToast(`"${row.item_name}" borttagen`, async () => {
-        await supabase.from("meal_logs").insert(row);
+        await insertMealLogs(row);
         load();
       });
     }
@@ -786,7 +800,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
                 nova_group: item.nova_group ?? null, ...(item.micros || {}),
               };
             });
-            const { data, error } = await supabase.from("meal_logs").insert(insert as any).select("id");
+            const { data, error } = await insertMealLogs(insert as any);
             if (error) { toast({ title: "Kunde inte spara", description: error.message, variant: "destructive" }); return; }
             // Lär appen användarens portioner och vanligaste livsmedel.
             for (const r of rows) {
@@ -802,7 +816,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
             load();
             const ids = (data || []).map((d) => d.id);
             showUndoToast(`Loggade ${ids.length} livsmedel`, async () => {
-              if (ids.length) await supabase.from("meal_logs").delete().in("id", ids);
+              if (ids.length) await deleteMealLogs(ids);
               load();
             });
           }}
@@ -821,19 +835,19 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
           if (!scanMeal) throw new Error("Välj måltid igen.");
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
           if (!items.length || items.some(item => !isPlausibleMealLog(item))) throw new Error("Kontrollera mängderna före loggning.");
-          const { data, error } = await supabase.from("meal_logs").insert(items.map((item, index) => ({
+          const { data, error } = await insertMealLogs(items.map((item, index) => ({
             user_id: userId, log_date: scanMeal.date, meal_type: scanMeal.meal, item_name: item.name,
             amount: item.amount, unit: item.unit, kcal: item.kcal, protein_g: item.protein_g,
             fat_g: item.fat_g, carbs_g: item.carbs_g, fiber_g: item.fiber_g ?? 0,
             food_id: item.source === "food" && uuid.test(item.id) ? item.id : null,
             custom_food_id: item.source === "custom_food" && uuid.test(item.id) ? item.id : null,
             nutrition_source: sources[index] === "label" ? "ai" : sources[index],
-          }))).select("id");
+          })));
           if (error || !data?.length) throw new Error("Måltiden kunde inte sparas. Dina val finns kvar; försök igen.");
           const ids = data.map(row => row.id);
           void load();
           showUndoToast(`Loggade ${items.length} livsmedel i ${scanMeal.meal}`, async () => {
-            const removed = await supabase.from("meal_logs").delete().eq("user_id", userId).in("id", ids);
+            const removed = await deleteMealLogs(ids);
             if (removed.error) throw removed.error;
             void load();
           });

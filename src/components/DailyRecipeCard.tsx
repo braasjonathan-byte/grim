@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { insertMealLogs } from "@/lib/offlineNutrition";
 import { ChefHat } from "lucide-react";
 import { useCuratedRecipes } from "@/lib/curatedRecipesLive";
 import type { CuratedRecipe } from "@/data/curatedRecipes";
@@ -71,7 +72,7 @@ export default function DailyRecipeCard({ userId, isHonorary }: { userId: string
   // Registrera från detaljvyn (ett tryck bort): samma meal_logs-rad som Kost → addLog.
   async function logPicked(item: PickedItem) {
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const { error } = await supabase.from("meal_logs").insert({
+    const { error } = await insertMealLogs({
       user_id: userId, log_date: toLocalDateKey(new Date()), meal_type: slot, item_name: item.name,
       amount: item.amount, unit: item.unit,
       kcal: item.kcal, protein_g: item.protein_g, fat_g: item.fat_g, carbs_g: item.carbs_g, fiber_g: item.fiber_g || 0,
