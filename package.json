@@ -12,6 +12,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "lint:ci": "eslint . --quiet",
+    "verify": "npm run typecheck && npm run lint:ci && npm test",
     "android:verify-plugins": "node scripts/verify-android-plugins.cjs",
     "capacitor:sync:after": "node scripts/cap-sync-after.cjs",
     "android:prepare": "npm run build && npx cap sync android"
