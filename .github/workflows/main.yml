@@ -63,6 +63,10 @@ jobs:
         id: deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
 
+      # Tester före bygget: typkontroll, eslint (fel) och vitest. Rött = inget bygge.
+      - name: Tests before build (tsc, eslint, vitest)
+        run: npm run verify
+
       - name: Build web
         id: web
         run: npm run build

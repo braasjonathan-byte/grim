@@ -21,6 +21,10 @@ jobs:
     - name: Install Dependencies
       run: npm install --legacy-peer-deps
 
+    # Tester före bygget: typkontroll, eslint (fel) och vitest. Rött = inget bygge.
+    - name: Tests before build (tsc, eslint, vitest)
+      run: npm run verify
+
     - name: Build Web App
       run: npm run build
 
