@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { estimateCalories } from "@/lib/workoutCalories";
 import { getPlanDayDateValue, toUtcDateKey } from "@/lib/workoutDayUtils";
 import { isCompletedWorkout } from "@/lib/completionCounting";
@@ -37,7 +38,7 @@ export async function loadWorkoutBurnedRange(userId: string, dateKeys: string[])
   const out: Record<string, { kcal: number; sessions: number }> = {};
   for (const k of dateKeys) out[k] = { kcal: 0, sessions: 0 };
   const [{ data: comps }, { data: plans }, { data: profile }] = await Promise.all([
-    supabase.from("workout_completions").select("week, day, done, skipped, logged_weights, logged_pulse, logged_distance_km").eq("user_id", userId).eq("done", true),
+    fetchOwnCompletions(userId).then((r) => ({ ...r, data: r.data ? r.data.filter((c) => c.done) : r.data })),
     supabase.from("workout_plans").select("week, day, details").eq("user_id", userId),
     supabase.from("profiles").select("plan_start_date, weight_kg, gender, age").eq("user_id", userId).maybeSingle(),
   ]);

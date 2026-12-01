@@ -1,6 +1,7 @@
 import { isCompletedWorkout } from "@/lib/completionCounting";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { getFirstFocus } from "@/lib/firstStart";
@@ -320,7 +321,7 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
     Promise.all([
       supabase.from("profiles").select("display_name, plan_start_date").eq("user_id", userId).maybeSingle(),
       supabase.from("workout_plans").select("week, day, details, session_name, created_at").eq("user_id", userId),
-      supabase.from("workout_completions").select("week, day, done, skipped, updated_at, logged_distance_km, logged_weights").eq("user_id", userId),
+      fetchOwnCompletions(userId),
       syncAchievements(userId).catch(() => null),
     ])
       .then(([{ data: profile }, { data: planData }, { data: compData }, achSync]) => {

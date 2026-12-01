@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { queueOfflineUpsert, dequeueOfflineUpsert } from "@/hooks/useOfflineSync";
+import { invalidateOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { patchOfflineWorkoutCache } from "@/lib/offlineWorkoutCache";
 import { countCheckmarks, detectDestructiveWrite, getKnownCheckmarkCount, rememberCheckmarkCount, logDestructiveWrite } from "@/lib/completionGuard";
 import type { Completion } from "./types";
@@ -105,6 +106,8 @@ export function useWorkoutCompletionWriter({ userId, setCompletions, triggerSave
           { onConflict: "user_id,week,day" }
         );
 
+    // Den delade historikcachen (Hem/Statistik) är inaktuell efter en skrivning.
+    invalidateOwnCompletions();
     // If network save succeeded, remove the queued fallback so it can never be replayed later
     if (!error) {
       rememberCheckmarkCount(userId, week, day, nextCount);

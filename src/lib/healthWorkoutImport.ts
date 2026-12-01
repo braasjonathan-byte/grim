@@ -3,6 +3,7 @@
  * som riktiga, klarmarkerade pass i Grim.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { buildWorkoutFromAiExercises } from "@/lib/aiWorkoutImport";
 import { healthLog, withTimeout, type HealthWorkout } from "@/lib/healthSync";
 import { DAYS, daysBetweenCalendarDates, getMonday, getPlanDayDateValue, parseDateKey, toLocalDateKey, toUtcDateKey } from "@/lib/workoutDayUtils";
@@ -89,7 +90,7 @@ export async function findImportedHealthWorkouts(
         .select("id,week,day,details")
         .eq("user_id", userId),
     ), Promise.resolve(
-      supabase.from("workout_completions").select("week,day,done").eq("user_id", userId),
+      fetchOwnCompletions(userId, { fresh: true }),
     )]),
     DB_TIMEOUT_MS,
     "Ingen kontakt med servern – försök igen.",
@@ -191,7 +192,7 @@ async function removeUnfinishedPlannedWorkouts(userId: string, w: HealthWorkout,
   const [{ data: plans, error }, { data: completions, error: completionError }] = await withTimeout(
     Promise.all([
       Promise.resolve(supabase.from("workout_plans").select("id,week,day").eq("user_id", userId)),
-      Promise.resolve(supabase.from("workout_completions").select("week,day,done").eq("user_id", userId)),
+      fetchOwnCompletions(userId, { fresh: true }),
     ]), DB_TIMEOUT_MS, "Ingen kontakt med servern – försök igen.",
   );
   if (error || completionError) throw error || completionError;

@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { exerciseLibrary } from "@/data/exerciseLibrary";
-import { exerciseAllRegions, labelsToRegions } from "@/data/exerciseMuscleMap";
+import { exerciseAllRegions, labelsToRegions, lookupExerciseRegions } from "@/data/exerciseMuscleMap";
+import { allCheckedSets } from "@/lib/checkedSets";
 
 export function mapGroupToRegions(group: string): string[] {
   switch (group) {
@@ -84,8 +86,7 @@ export async function loadTrainedRegions(userId: string, days = 7): Promise<Set<
   const since = new Date();
   since.setDate(since.getDate() - days);
   const [{ data: completions }, { data: plans }, { data: customExercises }] = await Promise.all([
-    supabase.from("workout_completions").select("week, day, done, logged_weights")
-      .eq("user_id", userId).eq("done", true).gte("updated_at", since.toISOString()),
+    fetchOwnCompletions(userId).then((r) => ({ ...r, data: r.data ? r.data.filter((c) => c.done && new Date(c.updated_at).getTime() >= since.getTime()) : r.data })),
     supabase.from("workout_plans").select("week, day, details").eq("user_id", userId),
     supabase.from("custom_exercises").select("name, muscle_group, submuscles, secondary_muscles"),
   ]);
@@ -153,4 +154,77 @@ export function buildSuggestion(untrained: string[]) {
     exercises,
     title: groups.join(" & "),
   };
+}
+
+/* ---------- Set per muskelgrupp och vecka (muskelkartan) ---------- */
+
+export type CustomExerciseRow = { name: string; muscle_group: string; submuscles?: unknown; secondary_muscles?: unknown };
+
+/** Primära och sekundära regioner för en övning (regelverk → bibliotekets grupp → egen övning). */
+export function regionsForExercise(rawName: string, custom: CustomExerciseRow[] = []): { primary: string[]; secondary: string[] } {
+  const name = rawName.replace(/( —)+$/, "").trim();
+  const hit = lookupExerciseRegions(name);
+  if (hit) return { primary: [...hit.primary], secondary: hit.secondary.filter((r) => !hit.primary.includes(r)) };
+  const lower = name.toLowerCase();
+  const ce = custom.find((c) => c.name.toLowerCase() === lower);
+  if (ce) {
+    const primary = new Set<string>([...mapGroupToRegions(ce.muscle_group), ...labelsToRegions(ce.submuscles)]);
+    const secondary = labelsToRegions(ce.secondary_muscles).filter((r) => !primary.has(r));
+    return { primary: [...primary], secondary };
+  }
+  const lib = MUSCLE_GROUP_MAP[lower] || findPartialMatch(lower, MUSCLE_GROUP_MAP);
+  return { primary: lib ? [...lib] : [], secondary: [] };
+}
+
+/**
+ * Räknar avbockade arbetsset per muskelregion (uppvärmning räknas inte).
+ * Primär muskel = 1 set, sekundär = ½ set (vanlig praxis för veckovolym).
+ */
+export function countSetsByRegion(
+  completions: Array<{ done?: boolean | null; logged_weights?: unknown }>,
+  custom: CustomExerciseRow[] = [],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const cache = new Map<string, { primary: string[]; secondary: string[] }>();
+  for (const c of completions) {
+    if (!c?.done) continue;
+    for (const [name, sets] of allCheckedSets(c.logged_weights)) {
+      if (!sets.length) continue;
+      let regions = cache.get(name);
+      if (!regions) { regions = regionsForExercise(name, custom); cache.set(name, regions); }
+      for (const r of regions.primary) out[r] = (out[r] || 0) + sets.length;
+      for (const r of regions.secondary) out[r] = (out[r] || 0) + sets.length * 0.5;
+    }
+  }
+  return out;
+}
+
+/** Måndag 00:00 (lokal tid) i veckan som innehåller `d`. */
+export function weekStartOf(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
+
+/**
+ * Set per region för veckan som börjar `weekStart` (måndag).
+ * `dateOf` ger passets datum (samma regel som Statistik/kalendern).
+ */
+export async function loadWeeklySetsByRegion(
+  userId: string,
+  weekStart: Date,
+  dateOf: (row: { week: number; day: string; done: boolean; skipped: boolean; updated_at: string }) => Date | null,
+): Promise<Record<string, number>> {
+  const end = new Date(weekStart); end.setDate(end.getDate() + 7);
+  const [{ data: completions, error }, { data: customExercises }] = await Promise.all([
+    fetchOwnCompletions(userId),
+    supabase.from("custom_exercises").select("name, muscle_group, submuscles, secondary_muscles"),
+  ]);
+  if (error) throw new Error(error.message);
+  const inWeek = (completions || []).filter((c) => {
+    if (!c.done) return false;
+    const d = dateOf(c);
+    return !!d && d.getTime() >= weekStart.getTime() && d.getTime() < end.getTime();
+  });
+  return countSetsByRegion(inWeek, (customExercises || []) as CustomExerciseRow[]);
 }

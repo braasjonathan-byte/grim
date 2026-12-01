@@ -11,7 +11,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: (table: str
     gt: (k: string, v: number) => { filters.push(r => r[k] > v); return q; },
     like: (k: string, v: string) => { const re = new RegExp("^" + v.replace(/\\_/g, "_").replace(/%/g, ".*") + "$"); filters.push(r => re.test(r[k])); return q; },
     in: (k: string, vs: any[]) => { filters.push(r => vs.includes(r[k])); return q; },
-    order: () => q, limit: () => q,
+    order: () => q, limit: () => q, range: () => q,
     maybeSingle: () => { single = true; return q; },
     insert: (p: any) => { operation = "insert"; payload = p; return q; },
     upsert: (p: any) => { operation = "upsert"; payload = p; return q; },

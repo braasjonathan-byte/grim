@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 
 const SNAPSHOT_KEY = "grim_data_snapshots";
 const MAX_SNAPSHOTS = 7;
@@ -46,7 +47,7 @@ async function fetchSnapshotData(userId: string) {
   // Profile, plans, and completions are the core data worth snapshotting
   const [plans, completions, profile] = await Promise.all([
     supabase.from("workout_plans").select("*").eq("user_id", userId),
-    supabase.from("workout_completions").select("*").eq("user_id", userId),
+    fetchOwnCompletions(userId),
     supabase.from("profiles").select("*").eq("user_id", userId).single(),
   ]);
 

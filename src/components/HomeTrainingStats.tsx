@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { CheckCircle, SlidersHorizontal, BarChart3, Dumbbell } from "lucide-react";
 import { CARDIO_ICONS } from "@/lib/cardioIcons";
 import { isCompletedWorkout } from "@/lib/completionCounting";
@@ -31,7 +32,7 @@ export default function HomeTrainingStats({ userId, onStartWorkout }: { userId: 
   useEffect(() => {
     const load = () => Promise.all([
       supabase.from("profiles").select("plan_start_date").eq("user_id", userId).maybeSingle(),
-      supabase.from("workout_completions").select("week, day, done, skipped, updated_at, logged_distance_km, logged_tempo, logged_pulse, logged_weights").eq("user_id", userId),
+      fetchOwnCompletions(userId),
       supabase.from("workout_plans").select("week, day, details").eq("user_id", userId),
     ]).then(([{ data: p }, { data: c }, { data: pl }]) => {
       const ps = (p as any)?.plan_start_date; setPlanStart(ps ? new Date(ps + "T00:00:00") : null);

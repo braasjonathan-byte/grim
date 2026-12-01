@@ -8,6 +8,7 @@ export const STATS_SECTIONS = [
   { key: "quote", label: "Dagens citat" },
   { key: "achievements", label: "Utmärkelser" },
   { key: "periodList", label: "Pass per vecka/månad/år" },
+  { key: "muscleMap", label: "Muskelkarta: set per muskel och vecka" },
   { key: "untrained", label: "Otränade muskler" },
   { key: "leaderboard", label: "Topplista" },
   { key: "strength", label: "Styrka & personliga rekord" },

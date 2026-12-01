@@ -9,7 +9,7 @@ import { useStatsSettings, STATS_SECTIONS, autoShowBodyWeight } from "@/lib/stat
 import CalorieIntakeChart from "@/components/CalorieIntakeChart";
 import { parseNum, isPlausibleSet } from "@/lib/inputValidation";
 import { StatsSkeleton } from "@/components/LoadingSkeletons";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { BarChart3, CheckCircle, Flame, Footprints, Weight, Star, Swords, ChevronLeft, ChevronRight, Sparkles, SlidersHorizontal, RefreshCw } from "lucide-react";
 import PeriodRecapView from "@/components/PeriodRecapView";
@@ -21,6 +21,7 @@ import EmptyState from "@/components/EmptyState";
 import TrainingCalendar from "@/components/TrainingCalendar";
 import Leaderboard from "@/components/Leaderboard";
 import UntrainedMuscles from "@/components/UntrainedMuscles";
+import MuscleMap from "@/components/MuscleMap";
 import AchievementsPanel from "@/components/AchievementsPanel";
 import AchievementsView from "@/components/AchievementsView";
 import MuscleBalanceWarning from "@/components/MuscleBalanceWarning";
@@ -360,6 +361,11 @@ const WorkoutStats = ({ userId }: WorkoutStatsProps) => {
   const [periodOffset, setPeriodOffset] = useState(0);
   const [planStartCalendarWeek, setPlanStartCalendarWeek] = useState<{week: number;year: number;} | null>(null);
   const [planStartDate, setPlanStartDate] = useState<Date | null>(null);
+  // Muskelkartan räknar set per vecka med samma datumregel som statistiken och kalendern.
+  const muscleMapDateOf = useCallback(
+    (row: { week: number; day: string; done: boolean; skipped: boolean; updated_at: string }) => getCompletionStatsDate(row, planStartDate),
+    [planStartDate],
+  );
   const [plansWithExercises, setPlansWithExercises] = useState<Set<string>>(new Set());
   const [planDetailsMap, setPlanDetailsMap] = useState<Map<string, string>>(new Map());
   const [plansPerDay, setPlansPerDay] = useState<Map<string, number>>(new Map());
@@ -959,6 +965,7 @@ const WorkoutStats = ({ userId }: WorkoutStatsProps) => {
         </div>
       }
       </>}
+      {show("muscleMap") && <MuscleMap userId={userId} dateOf={muscleMapDateOf} />}
       {show("untrained") && <UntrainedMuscles userId={userId} />}
 
       {/* Leaderboard */}

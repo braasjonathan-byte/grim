@@ -1,11 +1,20 @@
 import { useState, useEffect, useMemo } from "react";
-import { loadTrainedRegions } from "@/lib/untrainedMuscles";
-import { Activity, ChevronDown } from "lucide-react";
+import { loadWeeklySetsByRegion, weekStartOf } from "@/lib/untrainedMuscles";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { WORKOUTS_CHANGED_EVENT } from "@/lib/workoutHistory";
+
+type CompletionDateRow = { week: number; day: string; done: boolean; skipped: boolean; updated_at: string };
 
 interface MuscleMapProps {
   userId: string;
+  /** Passets datum (samma regel som Statistik och kalendern). */
+  dateOf: (row: CompletionDateRow) => Date | null;
 }
+
+/** Riktmärken för set per muskel och vecka (hypertrofi): under 10 lite, 10–20 lagom, över 20 mycket. */
+export const SET_LOW = 10;
+export const SET_HIGH = 20;
 
 
 const REGION_LABELS: Record<string, string> = {
@@ -15,10 +24,13 @@ const REGION_LABELS: Record<string, string> = {
   hamstrings: "Baksida lår", glutes: "Rumpa", calves: "Vader",
 };
 
-// Trained = red, untrained = light anatomical gray
-const TRAINED = "#dc2626";
-const TRAINED_DARK = "#991b1b";
-const TRAINED_LIGHT = "#fca5a5";
+// Färg efter antal set: grå = 0, ljus = lite, mellan = lagom, mörk = mycket.
+const LEVELS = [
+  { fill: "#fdba74", dark: "#c2410c", light: "#ffedd5" }, // 1–9 set
+  { fill: "#dc2626", dark: "#991b1b", light: "#fca5a5" }, // 10–20 set
+  { fill: "#7f1d1d", dark: "#450a0a", light: "#b91c1c" }, // > 20 set
+];
+const levelOf = (sets: number) => (sets <= 0 ? -1 : sets < SET_LOW ? 0 : sets <= SET_HIGH ? 1 : 2);
 const BASE = "#e8e5e3";
 const BASE_DARK = "#c4c0bc";
 const BASE_LIGHT = "#f2f0ee";
@@ -128,60 +140,52 @@ const backPaths: MP[] = [
   { region: "calves", d: "M126,298 Q120,302 118,320 Q118,342 122,360 L130,366 Q126,348 126,326Z" },
 ];
 
-const MuscleMap = ({ userId }: MuscleMapProps) => {
-  const [trainedRegions, setTrainedRegions] = useState<Set<string>>(new Set());
+const fmtSets = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
+
+const MuscleMap = ({ userId, dateOf }: MuscleMapProps) => {
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [sets, setSets] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+
+  const weekStart = useMemo(() => {
+    const d = weekStartOf(new Date());
+    d.setDate(d.getDate() + weekOffset * 7);
+    return d;
+  }, [weekOffset]);
 
   useEffect(() => {
-    const load = async () => {
-      // Samma logik som "muskler tränade senaste 7 dagarna", inkl. sekundära muskler
-      const regions = await loadTrainedRegions(userId, 7);
-      setTrainedRegions(regions);
-      setLoading(false);
-    };
-    load();
-  }, [userId]);
+    const onChange = () => setReload((n) => n + 1);
+    window.addEventListener(WORKOUTS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(WORKOUTS_CHANGED_EVENT, onChange);
+  }, []);
 
-  const trainedList = useMemo(() => {
-    const unique = new Set(Array.from(trainedRegions).map(r => REGION_LABELS[r] || r));
-    return Array.from(unique);
-  }, [trainedRegions]);
+  useEffect(() => {
+    let cancelled = false;
+    loadWeeklySetsByRegion(userId, weekStart, dateOf)
+      .then((r) => { if (!cancelled) setSets(r); })
+      .catch((e) => console.error("MuscleMap load error:", e))
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // dateOf ändras när planens startdatum ändras; userId/vecka styr resten.
+  }, [userId, weekStart, dateOf, reload]);
 
-  const REGION_TO_MUSCLE_GROUP: Record<string, string[]> = {
-    chest: ["Bröst"], traps: ["Rygg"], lats: ["Rygg"], lowerBack: ["Rygg"],
-    delts: ["Axlar"], biceps: ["Armar"], triceps: ["Armar"], forearms: ["Armar"],
-    abs: ["Core"], obliques: ["Core"], quads: ["Ben"], hamstrings: ["Ben"],
-    glutes: ["Rumpa"], calves: ["Ben"],
-  };
-
-  const REGION_EXERCISES: Record<string, string[]> = {
-    chest: ["Bänkpress", "Hantlar Flyes", "Armhävningar"],
-    traps: ["Shrugs", "Face Pulls"],
-    lats: ["Latsdrag", "Chins", "Kabelrodd"],
-    lowerBack: ["Hyperextension", "Marklyft"],
-    delts: ["Axelpress", "Sidolyft", "Reverse Fly"],
-    biceps: ["Bicepscurl", "Hammarcurl"],
-    triceps: ["Triceps Pushdown", "Skallkross"],
-    forearms: ["Hammarcurl", "Handledscurl"],
-    abs: ["Planka", "Hängande Benlyft", "Ab Wheel"],
-    obliques: ["Russian Twist", "Sidoplanka", "Bålrotation"],
-    quads: ["Knäböj", "Benpress", "Benextension"],
-    hamstrings: ["Bencurl", "Rumänsk Marklyft"],
-    glutes: ["Hip Thrust Maskin", "Glute Bridge", "Cable Kickback"],
-    calves: ["Vadpress"],
-  };
-
-  const untrainedRegions = useMemo(() => {
-    const allRegions = Object.keys(REGION_LABELS);
-    return allRegions.filter(r => !trainedRegions.has(r));
-  }, [trainedRegions]);
+  const rows = useMemo(
+    () => Object.keys(REGION_LABELS)
+      .map((r) => ({ region: r, label: REGION_LABELS[r], sets: sets[r] || 0 }))
+      .sort((a, b) => b.sets - a.sets),
+    [sets],
+  );
+  const maxSets = Math.max(SET_HIGH, ...rows.map((r) => r.sets));
+  const weekLabel = weekOffset === 0 ? "Den här veckan" : weekOffset === -1 ? "Förra veckan" : `Vecka från ${weekStart.toLocaleDateString("sv-SE", { day: "numeric", month: "short" })}`;
 
   if (loading) return null;
 
-  const mf = (r: string) => trainedRegions.has(r) ? TRAINED : BASE;
-  const ms = (r: string) => trainedRegions.has(r) ? TRAINED_DARK : BASE_DARK;
-  const mfl = (r: string) => trainedRegions.has(r) ? TRAINED_LIGHT : BASE_LIGHT;
-  const ol = (r: string) => trainedRegions.has(r) ? TRAINED_DARK : OUTLINE;
+  const lvl = (r: string) => levelOf(sets[r] || 0);
+  const mf = (r: string) => (lvl(r) < 0 ? BASE : LEVELS[lvl(r)].fill);
+  const ms = (r: string) => (lvl(r) < 0 ? BASE_DARK : LEVELS[lvl(r)].dark);
+  const mfl = (r: string) => (lvl(r) < 0 ? BASE_LIGHT : LEVELS[lvl(r)].light);
+  const ol = (r: string) => (lvl(r) < 0 ? OUTLINE : LEVELS[lvl(r)].dark);
 
   const renderPaths = (paths: MP[], prefix: string) => (
     <>
@@ -259,12 +263,17 @@ const MuscleMap = ({ userId }: MuscleMapProps) => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5 text-primary" />
-              <h3 className="text-sm font-bold">Tränade muskler (senaste 7 dagarna)</h3>
+              <h3 className="text-sm font-bold">Set per muskel och vecka</h3>
             </div>
             <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform duration-200 [[data-state=open]_&]:rotate-180" />
           </div>
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 pt-3">
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => setWeekOffset((w) => w - 1)} aria-label="Föregående vecka" className="p-1.5 rounded-full hover:bg-muted"><ChevronLeft className="w-4 h-4" /></button>
+            <p className="text-xs font-semibold">{weekLabel}</p>
+            <button type="button" onClick={() => setWeekOffset((w) => Math.min(0, w + 1))} disabled={weekOffset === 0} aria-label="Nästa vecka" className="p-1.5 rounded-full hover:bg-muted disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
+          </div>
           <div className="flex gap-1 items-start justify-center">
             <div className="flex-1 flex flex-col items-center">
               <p className="text-[10px] text-muted-foreground mb-0.5 font-semibold uppercase tracking-wider">Framsida</p>
@@ -288,45 +297,25 @@ const MuscleMap = ({ userId }: MuscleMapProps) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 justify-center text-[10px] text-muted-foreground">
-            <div className="flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-sm" style={{ background: TRAINED }} />
-              <span className="font-medium">Tränad</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-sm border border-border" style={{ background: BASE }} />
-              <span className="font-medium">Ej tränad</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-3 justify-center text-[10px] text-muted-foreground">
+            <div className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm border border-border" style={{ background: BASE }} /><span className="font-medium">0 set</span></div>
+            <div className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm" style={{ background: LEVELS[0].fill }} /><span className="font-medium">1–{SET_LOW - 1}</span></div>
+            <div className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm" style={{ background: LEVELS[1].fill }} /><span className="font-medium">{SET_LOW}–{SET_HIGH}</span></div>
+            <div className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm" style={{ background: LEVELS[2].fill }} /><span className="font-medium">&gt; {SET_HIGH}</span></div>
           </div>
 
-          {trainedList.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5 justify-center">
-              {trainedList.map(label => (
-                <span key={label} className="bg-destructive/15 text-destructive text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                  {label}
+          <ul className="space-y-1.5" aria-label="Set per muskelgrupp">
+            {rows.map(({ region, label, sets: n }) => (
+              <li key={region} className="flex items-center gap-2 text-xs">
+                <span className="w-28 shrink-0 truncate font-medium">{label}</span>
+                <span className="flex-1 h-2.5 rounded-full bg-muted overflow-hidden" aria-hidden="true">
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (n / maxSets) * 100)}%`, background: n > 0 ? LEVELS[levelOf(n)].fill : "transparent" }} />
                 </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground text-center">Inga muskler tränade senaste 7 dagarna</p>
-          )}
-
-          {/* Untrained muscles with exercise suggestions */}
-          {untrainedRegions.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-border">
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Ej tränade – förslag på övningar</p>
-              <div className="space-y-1.5">
-                {untrainedRegions.map(region => (
-                  <div key={region} className="bg-secondary/50 rounded-md px-3 py-2">
-                    <p className="text-xs font-bold text-foreground">{REGION_LABELS[region]}</p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {(REGION_EXERCISES[region] || []).join(" · ")}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+                <span className="w-10 text-right tabular-nums font-semibold">{fmtSets(n)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[10px] text-muted-foreground text-center">Avbockade arbetsset. Sekundära muskler räknas som ½ set. Riktmärke: {SET_LOW}–{SET_HIGH} set per muskel och vecka.</p>
         </CollapsibleContent>
       </Collapsible>
     </div>

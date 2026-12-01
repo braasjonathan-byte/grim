@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { Archive, ChevronDown, Check, X, Trash2, Dumbbell, Footprints, Moon, Bike, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/EmptyState";
@@ -57,7 +58,7 @@ const ArchivedPlans = ({ userId }: ArchivedPlansProps) => {
       // 1. Archive current active plan if exists
       const [{ data: currentPlan }, { data: currentComp }] = await Promise.all([
         supabase.from("workout_plans").select("*").eq("user_id", userId),
-        supabase.from("workout_completions").select("*").eq("user_id", userId),
+        fetchOwnCompletions(userId, { fresh: true }),
       ]);
       if (currentPlan && currentPlan.length > 0) {
         const planName = `Schema (${currentPlan.filter(p => p.session_name.trim() !== "").length} pass, ${[...new Set(currentPlan.map(p => p.week))].length} veckor)`;

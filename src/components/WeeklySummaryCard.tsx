@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { CalendarRange, ChevronRight, Dumbbell, Flame, Scale, Trophy, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import { isCompletedWorkout } from "@/lib/completionCounting";
 import { getCompletionStatsDate } from "@/components/WorkoutStats";
@@ -44,7 +45,7 @@ export default function WeeklySummaryCard({ userId, onStartWorkout }: { userId: 
       const fromKey = toLocalDateKey(new Date(mondayOf(new Date()).getTime() - 7 * 86400000));
       Promise.all([
         supabase.from("profiles").select("plan_start_date").eq("user_id", userId).maybeSingle(),
-        supabase.from("workout_completions").select("week, day, done, skipped, updated_at, logged_distance_km, logged_weights").eq("user_id", userId),
+        fetchOwnCompletions(userId),
         supabase.from("meal_logs").select("log_date, amount, unit, kcal, protein_g, fat_g, carbs_g").eq("user_id", userId).gte("log_date", fromKey),
         supabase.from("body_weight_logs").select("log_date, weight_kg").eq("user_id", userId).gte("log_date", fromKey),
       ]).then(([{ data: p }, { data: c }, { data: m }, { data: w }]) => {

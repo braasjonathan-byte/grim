@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { isCompletedWorkout } from "@/lib/completionCounting";
 import { checkedSetsFor, setVolumeKg } from "@/lib/checkedSets";
 import { parseExerciseWeight } from "@/lib/workoutSetData";
@@ -99,7 +100,7 @@ const toSession = (id: string, source: SessionSource, c: any, plans: any[], plan
 
 export async function loadWorkoutHistory(userId: string): Promise<HistorySession[]> {
   const responses = await Promise.all([
-    supabase.from("workout_completions").select("*").eq("user_id", userId),
+    fetchOwnCompletions(userId),
     supabase.from("workout_plans").select("id, week, day, session_name, details").eq("user_id", userId),
     supabase.from("profiles").select("plan_start_date").eq("user_id", userId).maybeSingle(),
     supabase.from("archived_plans").select("id, plan_start_date, plan_data, completion_data, archived_at").eq("user_id", userId),

@@ -28,6 +28,7 @@ import { PastWorkoutsDialog, DeleteWorkoutConfirm } from "@/components/workout/W
 import { WORKOUTS_CHANGED_EVENT, notifyWorkoutsChanged } from "@/lib/workoutHistory";
 import SetRowsEditor, { validateSetRows, type SetRow } from "@/components/workout/SetRowsEditor";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { getPendingRows, OFFLINE_FLUSHED_EVENT } from "@/hooks/useOfflineSync";
 import { readOfflineWorkoutCache, writeOfflineWorkoutCache } from "@/lib/offlineWorkoutCache";
 import { seedCheckmarkCounts } from "@/lib/completionGuard";
@@ -694,7 +695,8 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
   const fetchData = useCallback(async () => {
     const [{ data: fetchedPlans }, { data: fetchedCompletions }] = await Promise.all([
       supabase.from("workout_plans").select("*").eq("user_id", userId).order("week").order("day"),
-      supabase.from("workout_completions").select("*").eq("user_id", userId),
+      // Alltid färskt här (träningsvyn skriver själv), men fyller den delade cachen åt Hem/Statistik.
+      fetchOwnCompletions(userId, { fresh: true }),
     ]);
 
     // Offline / failed request: fall back to the last snapshot so the whole
@@ -3091,11 +3093,9 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
     // Default reps to circuit seconds for circuit plans
     const targetPlan = plans.find(p => p.id === planId);
     const circuitSecsMatch = targetPlan?.is_circuit ? targetPlan?.tempo?.match(/^circuit:(\d+)(?::\d+)?(?::\d+)?$/) : null;
-    // Determine default unit: circuit → sek, bodyweight exercises → check context
-    const bodyweightNames = ["box jumps", "burpees", "pull-ups", "pull ups", "armhävningar", "push-ups", "push ups", "planka", "dead bug", "bird dog", "sit-ups", "sit ups", "mountain climbers", "jumping jacks", "jump squats", "pistol squats", "handstand", "muscle-ups", "muscle ups", "ring rows", "v-ups", "toes to bar", "knees to elbow", "dips"];
+    // Determine default unit: circuit → sek, time-based exercises → sek, otherwise reps
     const exLower = exerciseName.toLowerCase();
     const ovEx = unitOv.get(exLower.trim());
-    const isBodyweightEx = ovEx?.bodyweight ?? (bodyweightNames.some(bw => exLower.includes(bw)) || customExercises.find(ce => ce.name.toLowerCase() === exLower)?.is_bodyweight_exercise);
     const isTimeBased = ovEx?.unit ? ovEx.unit === "seconds" : (/^(sido)?planka$|^vila$/i.test(exerciseName.trim()) || customExercises.find(ce => ce.name.toLowerCase() === exLower)?.is_time_based);
     if (targetPlan?.is_circuit) {
       setRepsUnit("sek");
