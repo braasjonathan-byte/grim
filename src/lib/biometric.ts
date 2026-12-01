@@ -12,40 +12,66 @@
 const ENABLED_KEY = "grim_biometric_enabled";
 const CRED_KEY = "grim_biometric_cred_id";
 const SESSION_KEY = "grim_biometric_unlocked";
-const LOGIN_CREDS_KEY = "grim_biometric_login_creds";
+/** Legacy key: used to hold the password (base64). Never written any more. */
+const LEGACY_LOGIN_CREDS_KEY = "grim_biometric_login_creds";
+/**
+ * Parked Supabase refresh token. When biometrics are on and the user signs
+ * out, we sign out locally only and park the refresh token here so a
+ * fingerprint can resume the session. The password is never stored.
+ * A refresh token is revocable server-side (global sign-out / password
+ * change) and is the same kind of secret Supabase already keeps for a
+ * signed-in session.
+ */
+const PARKED_SESSION_KEY = "grim_biometric_parked_session";
 
-interface StoredLoginCreds {
-  nickname: string;
-  password: string;
+interface ParkedSession {
+  refresh_token: string;
+  nickname?: string;
 }
 
-/** Save login credentials behind biometric gate so user can re-login after sign-out. */
-export const saveBiometricLogin = (nickname: string, password: string) => {
+/** Remove any password stored by older app versions. Safe to call often. */
+export const purgeLegacyBiometricPassword = () => {
   try {
-    const payload: StoredLoginCreds = { nickname, password };
-    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-    localStorage.setItem(LOGIN_CREDS_KEY, encoded);
+    if (typeof localStorage !== "undefined") localStorage.removeItem(LEGACY_LOGIN_CREDS_KEY);
+  } catch {
+    /* ignore */
+  }
+};
+purgeLegacyBiometricPassword();
+
+/** Park a refresh token behind the biometric gate (called before a local sign-out). */
+export const parkBiometricSession = (refreshToken: string, nickname?: string) => {
+  if (!refreshToken) return;
+  try {
+    const payload: ParkedSession = { refresh_token: refreshToken, nickname };
+    localStorage.setItem(PARKED_SESSION_KEY, JSON.stringify(payload));
   } catch {
     /* ignore */
   }
 };
 
 export const hasBiometricLogin = () =>
-  typeof localStorage !== "undefined" && !!localStorage.getItem(LOGIN_CREDS_KEY);
+  typeof localStorage !== "undefined" && !!localStorage.getItem(PARKED_SESSION_KEY);
 
 export const clearBiometricLogin = () => {
-  localStorage.removeItem(LOGIN_CREDS_KEY);
+  try {
+    localStorage.removeItem(PARKED_SESSION_KEY);
+    localStorage.removeItem(LEGACY_LOGIN_CREDS_KEY);
+  } catch {
+    /* ignore */
+  }
 };
 
-/** Prompt biometric, then return stored credentials on success. */
-export const getBiometricLogin = async (): Promise<StoredLoginCreds | null> => {
+/** Prompt biometric, then return the parked session on success. */
+export const getBiometricLogin = async (): Promise<ParkedSession | null> => {
   if (!hasBiometricLogin()) return null;
   const ok = await verifyBiometric();
   if (!ok) return null;
   try {
-    const raw = localStorage.getItem(LOGIN_CREDS_KEY);
+    const raw = localStorage.getItem(PARKED_SESSION_KEY);
     if (!raw) return null;
-    return JSON.parse(decodeURIComponent(escape(atob(raw)))) as StoredLoginCreds;
+    const parsed = JSON.parse(raw) as ParkedSession;
+    return parsed?.refresh_token ? parsed : null;
   } catch {
     return null;
   }
@@ -117,7 +143,7 @@ export const enableBiometric = async (userId: string, displayName: string): Prom
 export const disableBiometric = () => {
   localStorage.removeItem(ENABLED_KEY);
   localStorage.removeItem(CRED_KEY);
-  localStorage.removeItem(LOGIN_CREDS_KEY);
+  clearBiometricLogin();
   sessionStorage.removeItem(SESSION_KEY);
 };
 

@@ -55,13 +55,18 @@ describe("buildWorkoutSeries", () => {
     expect(total).toBeLessThan(6700);
   });
 
-  it("tar med watt och kadens när de finns och returnerar null utan puls och distans", () => {
+  it("tar med watt och kadens när de finns, även för trainerpass utan puls", () => {
     const power = Array.from({ length: 600 }, (_, i) => ({ t: sec(i), v: 200 }));
     const cadence = Array.from({ length: 600 }, (_, i) => ({ t: sec(i), v: 90 }));
     const s = buildWorkoutSeries({ start: T0, end: sec(600), hr: steadyRun(10).hr, power, cadence })!;
     expect(s.pw!.filter((x) => x === 200).length).toBe(s.hr.length);
     expect(s.cad![0]).toBe(90);
-    expect(buildWorkoutSeries({ start: T0, end: sec(600), power })).toBeNull();
+    // FTMS-trainerpass utan pulsband: bara watt ska ändå ge en serie.
+    const powerOnly = buildWorkoutSeries({ start: T0, end: sec(600), power })!;
+    expect(powerOnly).not.toBeNull();
+    expect(powerOnly.pw!.some((x) => x === 200)).toBe(true);
+    // Utan någon mätdata alls blir det ingen serie.
+    expect(buildWorkoutSeries({ start: T0, end: sec(600) })).toBeNull();
   });
 
   it("sparar återhämtning bara när det finns puls efter passet", () => {

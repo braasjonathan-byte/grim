@@ -34,7 +34,7 @@ import TourPrompt from "@/components/TourPrompt";
 import { getModules, MODULES_EVENT } from "@/lib/modules";
 import PullToRefresh from "@/components/PullToRefresh";
 import { hapticLight } from "@/lib/haptics";
-import { ensureUnlocked } from "@/lib/biometric";
+import { ensureUnlocked, isBiometricEnabled, parkBiometricSession } from "@/lib/biometric";
 import { Capacitor } from "@capacitor/core";
 import { logCrashlyticsMessage, recordError, setCrashlyticsUserId } from "@/lib/crashlytics";
 import { refreshAccessLevel } from "@/hooks/useAccessLevel";
@@ -855,7 +855,16 @@ const Index = () => {
   }, [user]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    // With biometrics on, sign out locally and park the refresh token so a
+    // fingerprint can resume the session later (the password is never stored).
+    if (isBiometricEnabled()) {
+      const { data } = await supabase.auth.getSession();
+      const rt = data.session?.refresh_token;
+      if (rt) parkBiometricSession(rt, nickname || undefined);
+      await supabase.auth.signOut({ scope: "local" });
+    } else {
+      await supabase.auth.signOut();
+    }
     setUser(null);
     setNickname("");
   };

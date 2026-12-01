@@ -23,7 +23,7 @@ vi.mock("@/lib/biometric", () => ({
   isBiometricEnabled: () => false,
   hasBiometricLogin: () => false,
   getBiometricLogin: async () => null,
-  saveBiometricLogin: vi.fn(),
+  clearBiometricLogin: vi.fn(),
 }));
 
 import AuthScreen from "@/components/AuthScreen";

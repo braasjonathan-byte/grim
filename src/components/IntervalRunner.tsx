@@ -19,7 +19,6 @@ let _isNative: boolean | undefined;
 const isNative = (): boolean => {
   if (_isNative !== undefined) return _isNative;
   try {
-    // @ts-ignore
     const cap = (window as any).Capacitor;
     _isNative = !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
   } catch { _isNative = false; }

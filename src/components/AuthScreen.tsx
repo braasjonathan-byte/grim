@@ -7,7 +7,7 @@ import {
   isBiometricEnabled,
   hasBiometricLogin,
   getBiometricLogin,
-  saveBiometricLogin,
+  clearBiometricLogin,
 } from "@/lib/biometric";
 import { requestPasswordReset, signInWithPasswordOrTemp } from "@/lib/passwordReset";
 import { RECOVERY_EMAIL_MAX_LENGTH, RECOVERY_EMAIL_WHY, saveRecoveryEmail, validateRecoveryEmail } from "@/lib/recoveryEmail";
@@ -38,18 +38,23 @@ const AuthScreen = ({ onAuth }: AuthScreenProps) => {
     setError("");
     setBioLoading(true);
     try {
-      const creds = await getBiometricLogin();
-      if (!creds) {
+      const parked = await getBiometricLogin();
+      if (!parked) {
         setError("Biometrisk inloggning misslyckades");
         setBioLoading(false);
         return;
       }
-      const { error: loginError } = await supabase.auth.signInWithPassword({
-        email: fakeEmail(creds.nickname),
-        password: creds.password,
+      // Resume the parked session with its refresh token. The password is
+      // never stored on the device.
+      const { error: loginError } = await supabase.auth.refreshSession({
+        refresh_token: parked.refresh_token,
       });
+      // A refresh token is single-use: the new session is persisted by
+      // Supabase, so drop the parked copy either way.
+      clearBiometricLogin();
       if (loginError) {
-        setError("Sparade uppgifter ogiltiga – logga in manuellt");
+        setBioAvailable(false);
+        setError("Sessionen har gått ut – logga in med lösenord");
         setBioLoading(false);
         return;
       }
@@ -132,11 +137,9 @@ const AuthScreen = ({ onAuth }: AuthScreenProps) => {
         setLoading(false);
         return;
       }
-      // If biometric is enabled, remember credentials for biometric re-login
-      // (never the one-time temporary password)
-      if (isBiometricEnabled() && !result.viaTempPassword) {
-        saveBiometricLogin(trimmedNick, password);
-      }
+      // A fresh password login replaces any parked biometric session.
+      // The password itself is never stored.
+      clearBiometricLogin();
     } else {
       const { data: signupData, error: signupError } = await supabase.auth.signUp({
         email,

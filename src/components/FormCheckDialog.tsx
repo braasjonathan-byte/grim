@@ -102,7 +102,7 @@ export default function FormCheckDialog({ open, onOpenChange, exerciseName }: Pr
 
   const stopCamera = useCallback(() => {
     try {
-      recorderRef.current?.state === "recording" && recorderRef.current.stop();
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     } catch { /* ignore */ }
     recorderRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());

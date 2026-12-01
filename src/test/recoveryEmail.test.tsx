@@ -34,7 +34,7 @@ vi.mock("@/lib/biometric", () => ({
   isBiometricEnabled: () => false,
   hasBiometricLogin: () => false,
   getBiometricLogin: async () => null,
-  saveBiometricLogin: vi.fn(),
+  clearBiometricLogin: vi.fn(),
 }));
 
 import { supabase } from "@/integrations/supabase/client";

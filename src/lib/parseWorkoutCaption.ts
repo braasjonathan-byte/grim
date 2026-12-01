@@ -54,7 +54,7 @@ const parseToken = (token: string): CaptionStatChip | null => {
   return null;
 };
 
-const LEADING_EMOJI = /^[\p{Extended_Pictographic}\u200d\ufe0f]+\s*/u;
+const LEADING_EMOJI = /^(?:\p{Extended_Pictographic}|\u200d|\ufe0f)+\s*/u;
 
 const detectKind = (title: string): WorkoutKind => {
   const n = title.toLowerCase();

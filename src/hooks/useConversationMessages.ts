@@ -13,7 +13,8 @@ export function useConversationMessages<T extends { id: string; created_at: stri
   const load = useCallback(async (older = false) => {
     const version = generation.current;
     setError(false);
-    older ? setLoadingOlder(true) : setLoading(true);
+    if (older) setLoadingOlder(true);
+    else setLoading(true);
     try {
       let query = supabase.from("chat_messages").select("*");
       query = group ? query.eq("group_id", peerId) : query.or(`and(sender_id.eq.${userId},receiver_id.eq.${peerId}),and(sender_id.eq.${peerId},receiver_id.eq.${userId})`).is("group_id", null);

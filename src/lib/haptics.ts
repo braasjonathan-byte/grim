@@ -1,7 +1,6 @@
 import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 
 const isNative = () => {
-  // @ts-ignore
   return typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.();
 };
 

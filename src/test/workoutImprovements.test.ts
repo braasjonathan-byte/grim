@@ -48,7 +48,7 @@ describe("passanpassad pepp", () => {
       moreSets: ["now", "prev", "diff"],
     };
     const texts: string[] = [];
-    for (const match of block.matchAll(/  (\w+): \[([\s\S]*?)\n  \],/g)) {
+    for (const match of block.matchAll(/ {2}(\w+): \[([\s\S]*?)\n {2}\],/g)) {
       const kind = match[1];
       for (const text of match[2].matchAll(/(?:"text"|text): "([^"]+)"/g)) {
         texts.push(text[1]);
