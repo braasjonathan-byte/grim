@@ -11,6 +11,7 @@ import {
   listProgressPhotos, uploadProgressPhoto, deleteProgressPhoto, POSE_LABEL, type Pose, type ProgressPhoto,
   listSharedWithMe, listFriends, getShares, setShares, type Friend,
 } from "@/lib/progressPhotos";
+import { friendlyError } from "@/lib/friendlyError";
 
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fmt = (k: string) => new Date(k + "T12:00:00").toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" });
@@ -73,7 +74,7 @@ export default function ProgressPhotos({ userId }: { userId: string }) {
       // Förvalt = vänner som redan ser ALLA valda bilder
       const rec = fr.filter((f) => ids.every((id) => sh.some((x) => x.photo_id === id && x.recipient_id === f.id))).map((f) => f.id);
       setSharing({ photoIds: ids, recipients: rec });
-    } catch (e: any) { toast.error("Kunde inte hämta delning", { description: e?.message }); }
+    } catch (e: any) { toast.error("Kunde inte hämta delning", { description: friendlyError(e) }); }
   };
   const saveShare = async () => {
     if (!sharing) return;
@@ -81,7 +82,7 @@ export default function ProgressPhotos({ userId }: { userId: string }) {
       await setShares(userId, sharing.photoIds, sharing.recipients);
       toast.success(sharing.recipients.length ? `Delat med ${sharing.recipients.length} vän${sharing.recipients.length > 1 ? "ner" : ""}` : "Bilderna är nu helt privata");
       setSharing(null); await load();
-    } catch (e: any) { toast.error("Kunde inte spara delning", { description: e?.message }); }
+    } catch (e: any) { toast.error("Kunde inte spara delning", { description: friendlyError(e) }); }
   };
   const sessionOf = (p: ProgressPhoto) => p.session_id ? photos.filter((x) => x.session_id === p.session_id) : [p];
 
@@ -96,14 +97,14 @@ export default function ProgressPhotos({ userId }: { userId: string }) {
         setProgress(++n);
       }
       setDraft(null); toast.success(n > 1 ? `${n} progressbilder sparade` : "Progressbild sparad"); await load();
-    } catch (e: any) { toast.error("Kunde inte spara bilden", { description: e?.message }); }
+    } catch (e: any) { toast.error("Kunde inte spara bilden", { description: friendlyError(e) }); }
     finally { setSaving(false); setProgress(0); await load(); }
   };
 
   const remove = async (p: ProgressPhoto) => {
     if (!confirm("Ta bort bilden?")) return;
     try { await deleteProgressPhoto(p); setViewing(null); setSelected((s) => s.filter((x) => x !== p.id)); await load(); }
-    catch (e: any) { toast.error("Kunde inte ta bort", { description: e?.message }); }
+    catch (e: any) { toast.error("Kunde inte ta bort", { description: friendlyError(e) }); }
   };
 
   const tap = (p: ProgressPhoto) => {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Loader2, AlertTriangle } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 const DeleteAccount = () => {
   const navigate = useNavigate();
@@ -38,7 +39,7 @@ const DeleteAccount = () => {
       toast.success("Ditt konto är schemalagt för radering. Data raderas permanent om 90 dagar.");
       navigate("/", { replace: true });
     } catch (e) {
-      toast.error("Kunde inte radera kontot: " + (e as Error).message);
+      toast.error("Kunde inte radera kontot: " + friendlyError(e));
     } finally {
       setLoading(false);
     }

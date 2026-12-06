@@ -7,6 +7,7 @@ import { Mic, Square, Loader2, Check, Sparkles, BadgeCheck, HelpCircle } from "l
 import { toast } from "sonner";
 import { recordWav } from "@/lib/aiFood";
 import { isPlausibleMealLog, UNUSUAL_FOOD_GRAMS } from "@/lib/inputValidation";
+import { friendlyError } from "@/lib/friendlyError";
 
 const VERIFIED = new Set(["livsmedelsverket", "egen", "recept", "openfoodfacts"]);
 const isOdd = (it: DayFoodItem) => !isPlausibleMealLog(it) || (it.unit === "g" && it.amount > UNUSUAL_FOOD_GRAMS) || it.kcal > 1500;
@@ -93,7 +94,7 @@ export default function DayFoodDialog({ open, onOpenChange, slots, dateKey, onCo
       }))));
       setText("");
     } catch (e: any) {
-      toast.error(e?.message || "Kunde inte tolka beskrivningen");
+      toast.error(friendlyError(e, "Kunde inte tolka beskrivningen"));
     } finally {
       setState("idle");
     }
@@ -111,7 +112,7 @@ export default function DayFoodDialog({ open, onOpenChange, slots, dateKey, onCo
       rec.current = null;
       const fd = new FormData(); fd.append("file", file);
       await send(fd);
-    } catch (e: any) { rec.current = null; setState("idle"); toast.error(e?.message || "Inspelningen misslyckades"); }
+    } catch (e: any) { rec.current = null; setState("idle"); toast.error(friendlyError(e, "Inspelningen misslyckades")); }
   }
 
   function interpretText() {

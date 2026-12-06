@@ -10,6 +10,7 @@ import { UNITS, gramsForFood, naturalUnitsFor } from "@/lib/nutritionCalc";
 import type { PickedItem } from "./FoodPickerDialog";
 import { saveProductFood } from "@/lib/saveProductFood";
 import { parseDecimal, validateNumber } from "@/lib/inputValidation";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -185,7 +186,7 @@ export default function BarcodeScannerDialog({ open, onOpenChange, onPick }: Pro
       const nat = naturalUnitsFor(data?.food?.name);
       if (nat.length) { setAmount("1"); setUnit(nat[0]); } else { setAmount("100"); setUnit("g"); }
     } catch (e: any) {
-      toast({ title: "Sökningen misslyckades", description: e?.message, variant: "destructive" });
+      toast({ title: "Sökningen misslyckades", description: friendlyError(e), variant: "destructive" });
       start();
     } finally {
       setLookup(false);

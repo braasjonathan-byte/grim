@@ -10,6 +10,7 @@ import CuratedRecipesDialog from "@/components/CuratedRecipesDialog";
 import type { PickedItem } from "@/components/FoodPickerDialog";
 import { useToast } from "@/hooks/use-toast";
 import { SocialImage } from "@/components/SocialImage";
+import { friendlyError } from "@/lib/friendlyError";
 
 type R = CuratedRecipe & { own?: boolean };
 
@@ -78,7 +79,7 @@ export default function DailyRecipeCard({ userId, isHonorary }: { userId: string
       kcal: item.kcal, protein_g: item.protein_g, fat_g: item.fat_g, carbs_g: item.carbs_g, fiber_g: item.fiber_g || 0,
       recipe_id: item.source === "recipe" && UUID_RE.test(item.id) ? item.id : null,
     });
-    if (error) { toast({ title: "Kunde inte registrera", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte registrera", description: friendlyError(error), variant: "destructive" }); return; }
     setDetailOpen(false);
     toast({ title: "Registrerat ✓", description: `${item.name} lades till i ${slot} (${Math.round(item.kcal)} kcal).` });
   }

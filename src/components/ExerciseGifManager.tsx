@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Search, Link2, Trash2, Loader2, ChevronDown, Check, FileText, Image, X, Pencil, Save, Eye, BookOpen, AlertCircle } from "lucide-react";
 import { exerciseLibrary, muscleGroups, submusclesByGroup } from "@/data/exerciseLibrary";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface SecondaryMuscle { muscle: string; submuscles: string[]; }
 
@@ -563,7 +564,7 @@ const ExerciseGifManager = ({ embedded = false }: { embedded?: boolean }) => {
       await fetchHidden();
     } catch (e: any) {
       console.error("Bulk merge failed:", e);
-      toast.error(e?.message || "Kunde inte slå ihop");
+      toast.error(friendlyError(e, "Kunde inte slå ihop"));
     }
     setSavingBulk(false);
   };

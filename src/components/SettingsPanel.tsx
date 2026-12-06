@@ -29,6 +29,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { friendlyError } from "@/lib/friendlyError";
 
 
 
@@ -461,7 +462,7 @@ const SettingsPanel = ({ userId, isAdmin, isHonorary = false, category = "all", 
                 if (error) throw error;
               } catch (e) {
                 console.error("Failed to archive plan:", e);
-                toast.error(`Kunde inte arkivera schemat: ${(e as any)?.message || "okänt fel"}`);
+                toast.error(`Kunde inte arkivera schemat: ${friendlyError(e, "okänt fel")}`);
                 return;
               }
               localStorage.setItem("grim_show_workout_choice", "1");

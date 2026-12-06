@@ -7,6 +7,7 @@ import { showUndoToast } from "@/lib/undoToast";
 import {
   ADAPTIVE_APPLIED_KEY, ADAPTIVE_WINDOW_DAYS, adaptiveTarget, computeAdaptiveTdee, type AdaptiveTdeeResult,
 } from "@/lib/adaptiveTdee";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   userId: string;
@@ -82,7 +83,7 @@ export default function AdaptiveTdeeCard({ userId, currentKcal, hasGoals, onAppl
     const fat_g = Math.round((suggested * 0.28) / 9);
     const carbs_g = Math.max(0, Math.round((suggested - protein_g * 4 - fat_g * 9) / 4));
     const { error } = await supabase.from("nutrition_goals").update({ daily_kcal: suggested, fat_g, carbs_g }).eq("user_id", userId);
-    if (error) { toast({ title: "Kunde inte uppdatera målet", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte uppdatera målet", description: friendlyError(error), variant: "destructive" }); return; }
     const a = { date: toLocalDateKey(new Date()), from, to: suggested };
     localStorage.setItem(ADAPTIVE_APPLIED_KEY, JSON.stringify(a));
     setApplied(a);

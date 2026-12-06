@@ -43,6 +43,7 @@ import { showUndoToast } from "@/lib/undoToast";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props { userId: string; isHonorary?: boolean }
 
@@ -306,7 +307,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       food_id: i.food_id ?? null, custom_food_id: i.custom_food_id ?? null, recipe_id: i.recipe_id ?? null,
     }));
     const { error } = await supabase.from("meal_templates" as any).insert({ user_id: userId, name: name.trim(), items } as any);
-    if (error) toast({ title: "Kunde inte spara mall", description: error.message, variant: "destructive" });
+    if (error) toast({ title: "Kunde inte spara mall", description: friendlyError(error), variant: "destructive" });
     else toast({ title: `Sparade mall: ${name.trim()}`, description: "Hittas under Mallar" });
   }
 
@@ -314,7 +315,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     if (!editingLog || meal === editingLog.meal_type) return;
     const prev = editingLog.meal_type, id = editingLog.id;
     const { error } = await supabase.from("meal_logs").update({ meal_type: meal }).eq("id", id);
-    if (error) { toast({ title: "Fel", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Fel", description: friendlyError(error), variant: "destructive" }); return; }
     setEditingLog(null);
     load();
     showUndoToast(`Flyttad till ${meal}`, async () => { await supabase.from("meal_logs").update({ meal_type: prev }).eq("id", id); load(); });
@@ -329,7 +330,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     if (dayOffset !== 0) d.setDate(d.getDate() + dayOffset);
     const { id, created_at, ...rest } = row;
     const { error } = await insertMealLogs({ ...rest, log_date: toLocalDateKey(d) });
-    if (error) { toast({ title: "Fel", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Fel", description: friendlyError(error), variant: "destructive" }); return; }
     toast({ title: dayOffset === 0 ? "Kopierad till idag" : "Kopierad till nästa dag" });
     setEditingLog(null);
     load();
@@ -364,7 +365,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       ...scaleMicros(pickMicros(editingLog), f),
       sugar_g: (editingLog as any).sugar_g != null ? Number((editingLog as any).sugar_g) * f : null,
     } as any).eq("id", editingLog.id);
-    if (error) { toast({ title: "Fel", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Fel", description: friendlyError(error), variant: "destructive" }); return; }
     setEditingLog(null);
     load();
   }
@@ -526,7 +527,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     if (!skipConfirm && !window.confirm(`Kopiera ${label} från igår?`)) return;
     const insert = rows.map(({ id, created_at, ...r }: any) => ({ ...r, log_date: dateKey }));
     const { data, error } = await insertMealLogs(insert);
-    if (error) { toast({ title: "Kunde inte kopiera", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte kopiera", description: friendlyError(error), variant: "destructive" }); return; }
     load();
     const ids = (data || []).map((d) => d.id);
     showUndoToast(`Kopierade ${rows.length} livsmedel från igår`, async () => {
@@ -541,7 +542,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       { user_id: userId, meal_slots: next } as any,
       { onConflict: "user_id" }
     );
-    if (error) toast({ title: "Kunde inte spara måltider", description: error.message, variant: "destructive" });
+    if (error) toast({ title: "Kunde inte spara måltider", description: friendlyError(error), variant: "destructive" });
   }
 
   function handleAddMeal(name: string) {
@@ -608,7 +609,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       custom_food_id: item.source === "custom_food" && isUuid ? item.id : null,
       recipe_id: item.source === "recipe" && isUuid ? item.id : null,
     });
-    if (error) toast({ title: "Fel", description: error.message, variant: "destructive" });
+    if (error) toast({ title: "Fel", description: friendlyError(error), variant: "destructive" });
     else if (keepOpen) { load(); }
     else { setPicker(null); setCuratedTargetMeal(null); setCuratedOpen(false); load(); }
   }
@@ -801,7 +802,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
               };
             });
             const { data, error } = await insertMealLogs(insert as any);
-            if (error) { toast({ title: "Kunde inte spara", description: error.message, variant: "destructive" }); return; }
+            if (error) { toast({ title: "Kunde inte spara", description: friendlyError(error), variant: "destructive" }); return; }
             // Lär appen användarens portioner och vanligaste livsmedel.
             for (const r of rows) {
               if (r.item.unit === "g" && r.item.amount > 0 && r.item.amount <= 5000 && Math.abs(r.item.amount - r.aiAmount) >= 1) {

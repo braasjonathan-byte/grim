@@ -11,6 +11,7 @@ import { searchMenu } from "@/lib/restaurantSearch";
 import { searchFoods } from "@/lib/foodSearch";
 import { gramsForFood } from "@/lib/nutritionCalc";
 import { pickImage } from "@/lib/pickImage";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -103,7 +104,7 @@ export default function DescribeMealDialog({ open, onOpenChange, onConfirm, init
         return { query: it.name, item: p, on: !!it.selected && !!p, amountText: p ? String(p.amount) : "", kind: it.kind, price: it.price };
       }));
     } catch (e: any) {
-      toast.error(e?.message || "Kunde inte tolka måltiden");
+      toast.error(friendlyError(e, "Kunde inte tolka måltiden"));
     } finally { setBusy(false); }
   }
 

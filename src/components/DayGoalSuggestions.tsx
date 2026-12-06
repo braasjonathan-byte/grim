@@ -8,6 +8,7 @@ import { buildDayGoalSuggestions, suggestionTotals, type GoalNutrition } from "@
 import { loadDayGoalFoods, saveDayGoalSuggestion } from "@/lib/dayGoalFoods";
 import { showUndoToast } from "@/lib/undoToast";
 import { supabase } from "@/integrations/supabase/client";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props { userId: string; dateKey: string; remaining: GoalNutrition; slots: string[]; hasGoals: boolean; onSaved: () => void; shortcuts?: ReactNode }
 
@@ -43,7 +44,7 @@ export default function DayGoalSuggestions({ userId, dateKey, remaining, slots, 
         if (result.error) throw result.error;
         onSaved();
       });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Förslaget kunde inte sparas."); }
+    } catch (cause) { setError(friendlyError(cause, "Förslaget kunde inte sparas.")); }
     finally { lock.current = false; setSaving(false); }
   }
   return <section className="space-y-3 border-t border-border py-3" aria-label="Rädda dagsmålet">

@@ -101,6 +101,7 @@ const resolveWorkoutPostDate = (post: SocialPost, planStartDate?: string | null)
 };
 
 import { initialSocialTab } from "@/lib/socialNavigation";
+import { friendlyError } from "@/lib/friendlyError";
 
 type SubTab = "feed" | "friends" | "chat" | "groups";
 
@@ -548,7 +549,7 @@ const SocialView = ({ userId, isAdmin, isHonorary = false, friendActivities, unr
       setPostGroupId(null);
       loadFeed();
     } catch (err: any) {
-      toast.error("Kunde inte publicera: " + (err.message || ""));
+      toast.error("Kunde inte publicera: " + friendlyError(err));
     } finally {
       setUploading(false);
     }

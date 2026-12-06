@@ -6,6 +6,7 @@ import { Mic, Square, Loader2, Check } from "lucide-react";
 import { toast } from "sonner";
 import type { PickedItem } from "./FoodPickerDialog";
 import { aiItemToPicked, recordWav, rescalePicked, type AiFoodItem } from "@/lib/aiFood";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -51,7 +52,7 @@ export default function VoiceFoodDialog({ open, onOpenChange, onConfirm }: Props
       if (!items.length) toast.info("Hittade inga livsmedel i beskrivningen");
       setRows(items.map((it, i) => { const p = aiItemToPicked(it, i); return { item: p, on: true, amountText: String(p.amount) }; }));
     } catch (e: any) {
-      toast.error(e?.message || "Kunde inte tolka inspelningen");
+      toast.error(friendlyError(e, "Kunde inte tolka inspelningen"));
     } finally {
       setState("idle");
     }

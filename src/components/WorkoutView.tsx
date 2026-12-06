@@ -100,6 +100,7 @@ import { DAYS, addUtcDays, daysBetweenCalendarDates, formatDayDisplay, getBaseDa
 import { estimateCalories, getPlanDayDate } from "@/lib/workoutCalories";
 import { DEFAULT_BURN_WEIGHT_KG, estimateCompletionKcal } from "@/lib/workoutBurned";
 import { type LoggedSetInfo, parseExerciseWeight, getExerciseSetDataFromWeights, collectSetsForExercise, parseCondTempo, formatCondTempo, isStairMachine } from "@/lib/workoutSetData";
+import { friendlyError } from "@/lib/friendlyError";
 
 // Dialoger som bara behövs ibland laddas i egna chunks (åtgärd 24, ingen beteendeändring).
 const ReplacementWorkoutDialog = lazyRetry(() => import("@/components/ReplacementWorkoutDialog"));
@@ -1924,7 +1925,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
       await fetchData();
     } catch (e) {
       console.error("Failed to end plan:", e);
-      toast.error(`Kunde inte avsluta schemat: ${(e as any)?.message || "okänt fel"}`);
+      toast.error(`Kunde inte avsluta schemat: ${friendlyError(e, "okänt fel")}`);
     }
   };
 

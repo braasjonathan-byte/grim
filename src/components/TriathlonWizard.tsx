@@ -11,6 +11,7 @@ import { padWeeksTo7Days, type TemplatePlanDay } from "@/data/planTemplates";
 import { toLocalDateKey } from "@/lib/dateUtils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { supabase as supabaseClient } from "@/integrations/supabase/client";
+import { friendlyError } from "@/lib/friendlyError";
 
 
 interface Props {
@@ -268,7 +269,7 @@ const TriathlonWizard = ({ userId, onCreated, onCancel }: Props) => {
       toast.success("Triathlonplan skapad!");
       onCreated();
     } catch (e: any) {
-      toast.error(e.message || "Något gick fel");
+      toast.error(friendlyError(e, "Något gick fel"));
     } finally {
       setSaving(false);
     }

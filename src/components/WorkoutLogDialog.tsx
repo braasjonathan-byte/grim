@@ -10,6 +10,7 @@ import {
   getStoredCardioMode, storeCardioMode, convertTempoValue,
   computeTempoValue, computeDistanceKm, computeTimeMin,
 } from "@/lib/cardioUnits";
+import { friendlyError } from "@/lib/friendlyError";
 
 
 
@@ -259,7 +260,7 @@ const WorkoutLogDialog = ({
 
     setSaving(false);
     if (error) {
-      toast({ title: "Passet kunde inte sparas", description: error.message, variant: "destructive" });
+      toast({ title: "Passet kunde inte sparas", description: friendlyError(error), variant: "destructive" });
       return;
     }
     onSaved();

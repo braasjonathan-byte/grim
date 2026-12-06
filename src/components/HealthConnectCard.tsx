@@ -52,6 +52,7 @@ import {
 import { isHealthWriteEnabled, setHealthWriteEnabled, syncGrimWorkoutsToHealth } from "@/lib/healthWriteSync";
 import { isNutritionWriteEnabled, setNutritionWriteEnabled, syncNutritionToHealth, requestNutritionWriteAccess } from "@/lib/nutritionHealthWrite";
 import { findImportedHealthWorkouts, healthWorkoutDayKey, importHealthWorkouts, relocateHealthImports, cleanupHealthImportDetails } from "@/lib/healthWorkoutImport";
+import { friendlyError } from "@/lib/friendlyError";
 
 const WEEKDAYS = ["sön", "mån", "tis", "ons", "tor", "fre", "lör"];
 const FEATURES: HealthFeature[] = ["activity", "workouts", "heartRate", "sleep", "weight", "workoutDetails"];
@@ -330,7 +331,7 @@ const HealthConnectCard = () => {
         toast.success(`${res.imported} pass importerade`);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Kunde inte importera passen");
+      toast.error(friendlyError(err, "Kunde inte importera passen"));
     } finally {
       importBusy.current = false;
       setLoadingWorkouts(false);
@@ -352,7 +353,7 @@ const HealthConnectCard = () => {
         setImportedKeys((prev) => new Set(prev).add(healthWorkoutDayKey(w)));
         toast.success(res.skipped > 0 ? `${w.label} var redan importerat` : `${w.label} importerat`);
       } catch (err: any) {
-        toast.error(err?.message || "Kunde inte importera passet");
+        toast.error(friendlyError(err, "Kunde inte importera passet"));
       } finally {
         importBusy.current = false;
         setImportingKey(null);

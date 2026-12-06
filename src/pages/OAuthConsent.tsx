@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import AuthScreen from "@/components/AuthScreen";
 import { Button } from "@/components/ui/button";
+import { friendlyError } from "@/lib/friendlyError";
 
 type OAuthNamespace = {
   getAuthorizationDetails: (id: string) => Promise<{ data: any; error: any }>;
@@ -36,7 +37,7 @@ export default function OAuthConsent() {
     setNeedsAuth(false);
     const { data, error: detailsError } = await oauthApi().getAuthorizationDetails(authorizationId);
     if (detailsError) {
-      setError(detailsError.message);
+      setError(friendlyError(detailsError));
       return;
     }
     const immediate = data?.redirect_url ?? data?.redirect_to;
@@ -59,7 +60,7 @@ export default function OAuthConsent() {
       : await api.denyAuthorization(authorizationId);
     if (decideError) {
       setBusy(false);
-      setError(decideError.message);
+      setError(friendlyError(decideError));
       return;
     }
     const target = data?.redirect_url ?? data?.redirect_to;

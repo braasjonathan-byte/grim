@@ -10,6 +10,7 @@ import { Capacitor } from "@capacitor/core";
 import { scanPick, type ScanItem, type ScanRow } from "@/lib/foodScan";
 import { validateNumber } from "@/lib/inputValidation";
 import type { PickedItem } from "./FoodPickerDialog";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean; onOpenChange: (open: boolean) => void;
@@ -45,7 +46,7 @@ export default function AIFoodScanDialog({ open, onOpenChange, onPick, onPickMan
       const items: ScanItem[] = data.items ?? [data];
       if (!items.length || items.some(item => !item.food)) throw new Error("Ingen mat kunde identifieras.");
       setRows(items.map(item => ({ ...item, selected: true, grams: String(Math.round(item.portion_g)) })));
-    } catch (cause) { if (seq === generation.current) setError(cause instanceof Error ? cause.message : "Bildanalysen misslyckades."); }
+    } catch (cause) { if (seq === generation.current) setError(friendlyError(cause, "Bildanalysen misslyckades.")); }
     finally { if (seq === generation.current) setBusy(false); }
   }
   async function acceptFile(file?: File) {
@@ -95,7 +96,7 @@ export default function AIFoodScanDialog({ open, onOpenChange, onPick, onPickMan
         onPick(item);
       }
       onOpenChange(false);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Måltiden kunde inte sparas. Dina val finns kvar."); }
+    } catch (cause) { setError(friendlyError(cause, "Måltiden kunde inte sparas. Dina val finns kvar.")); }
     finally { lock.current = false; setSaving(false); }
   }
   return <Sheet open={open} onOpenChange={value => { if (!saving) onOpenChange(value); }}>

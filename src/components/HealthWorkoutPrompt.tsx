@@ -20,6 +20,7 @@ import {
 } from "@/lib/healthSync";
 import { findImportedHealthWorkouts, healthWorkoutDayKey, importHealthWorkouts } from "@/lib/healthWorkoutImport";
 import { Capacitor } from "@capacitor/core";
+import { friendlyError } from "@/lib/friendlyError";
 
 const DISMISS_KEY = "grim_health_prompt_dismissed";
 
@@ -155,7 +156,7 @@ const HealthWorkoutPrompt = ({ userId, preview = false }: { userId: string; prev
         setOpen(false);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Kunde inte registrera passet");
+      toast.error(friendlyError(err, "Kunde inte registrera passet"));
     } finally {
       setSaving(false);
     }

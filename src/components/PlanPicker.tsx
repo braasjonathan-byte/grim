@@ -13,6 +13,7 @@ import { sv } from "date-fns/locale";
 import { toNoonUtcIso, toLocalDateKey } from "@/lib/dateUtils";
 import { replacePlanRows } from "@/lib/planRows";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/friendlyError";
 
 
 interface PlanPickerProps {
@@ -225,7 +226,7 @@ const PlanPicker = ({ userId, onDone, onBack }: PlanPickerProps) => {
       await replacePlanRows(userId, rows);
     } catch (e: any) {
       setLoading(false);
-      toast.error("Kunde inte spara planen", { description: e?.message || "Försök igen." });
+      toast.error("Kunde inte spara planen", { description: friendlyError(e, "Försök igen.") });
       return;
     }
 

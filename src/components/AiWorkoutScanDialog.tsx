@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { pickImage } from "@/lib/pickImage";
 import { buildWorkoutFromAiExercises, type AiExercise } from "@/lib/aiWorkoutImport";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -64,7 +65,7 @@ export default function AiWorkoutScanDialog({ open, onClose, onConfirm }: Props)
     } catch (e: any) {
       toast({
         title: "Kunde inte läsa av bilden",
-        description: e?.message || "Försök igen med en tydligare skärmdump.",
+        description: friendlyError(e, "Försök igen med en tydligare skärmdump."),
         variant: "destructive",
       });
     } finally {

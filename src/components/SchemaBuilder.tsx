@@ -8,6 +8,7 @@ import { matchExercises } from "@/lib/exerciseMatcher";
 import { startsWithTimeNotation } from "@/lib/exerciseNormalization";
 import { replacePlanRows } from "@/lib/planRows";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/friendlyError";
 
 
 interface SchemaBuilderProps {
@@ -250,7 +251,7 @@ const SchemaBuilder = ({ userId, onDone, onBack }: SchemaBuilderProps) => {
       await replacePlanRows(userId, allRows);
     } catch (e: any) {
       setSaving(false);
-      toast.error("Kunde inte spara schemat", { description: e?.message || "Försök igen." });
+      toast.error("Kunde inte spara schemat", { description: friendlyError(e, "Försök igen.") });
       return;
     }
 

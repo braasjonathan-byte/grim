@@ -7,6 +7,7 @@ import { WEIGHT_CHANGED_EVENT } from "@/lib/bodyWeight";
 import { isPlausibleMealLog, validateNumber, parseDecimal } from "@/lib/inputValidation";
 import { useToast } from "@/hooks/use-toast";
 import { useStatsSettings, WEIGHT_RANGES, weightRangeFrom, autoShowBodyWeight } from "@/lib/statsSettings";
+import { friendlyError } from "@/lib/friendlyError";
 
 type Tab = "week" | "forecast" | "weight" | "foods";
 type Log = { log_date: string; item_name: string; amount: number; unit: string; kcal: number; protein_g: number; fat_g: number; carbs_g: number };
@@ -125,7 +126,7 @@ export default function NutritionInsights({ userId, dateKey, targets, refreshKey
     setSaving(true);
     const { error } = await supabase.from("body_weight_logs").upsert({ user_id: userId, log_date: dateKey, weight_kg: parseDecimal(weightInput) }, { onConflict: "user_id,log_date" });
     setSaving(false);
-    if (error) { toast({ title: "Kunde inte spara vikten", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte spara vikten", description: friendlyError(error), variant: "destructive" }); return; }
     if (dateKey === toLocalDateKey(new Date())) await supabase.from("profiles").update({ weight_kg: parseDecimal(weightInput) } as any).eq("user_id", userId);
     window.dispatchEvent(new Event(WEIGHT_CHANGED_EVENT));
     setWeightInput(""); loadWeights();

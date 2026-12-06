@@ -8,6 +8,7 @@ import { toLocalDateKey } from "@/lib/dateUtils";
 import { useToast } from "@/hooks/use-toast";
 import { showUndoToast } from "@/lib/undoToast";
 import { exclusive } from "@/lib/clickGuard";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -67,7 +68,7 @@ const CopyFromPastDialog = ({ open, onOpenChange, userId, dateKey, onCopied }: P
     if (!pick.length) return;
     const insert = pick.map(({ id, created_at, ...r }: any) => ({ ...r, log_date: dateKey }));
     const { data, error } = await insertMealLogs(insert);
-    if (error) { toast({ title: "Kunde inte kopiera", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte kopiera", description: friendlyError(error), variant: "destructive" }); return; }
     onOpenChange(false);
     onCopied();
     const ids = (data || []).map((d) => d.id);

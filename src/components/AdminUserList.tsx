@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface AdminUserListProps {
   userId: string;
@@ -136,7 +137,7 @@ const AdminUserList = ({ userId, onViewUserPlan }: AdminUserListProps) => {
     });
     setSavingAccess(null);
     if (error) {
-      toast.error(error.message || "Kunde inte ändra behörighet");
+      toast.error(friendlyError(error, "Kunde inte ändra behörighet"));
       return;
     }
     setUsers((prev) =>

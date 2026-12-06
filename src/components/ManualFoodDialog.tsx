@@ -8,6 +8,7 @@ import AIFoodScanDialog from "./AIFoodScanDialog";
 import type { PickedItem } from "./FoodPickerDialog";
 import { validateNumber, parseDecimal, macroKcal, kcalDeviation, UNUSUAL_FOOD_GRAMS, macroKcalMismatch } from "@/lib/inputValidation";
 import ConfirmValueDialog, { FieldError } from "@/components/ConfirmValueDialog";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -105,7 +106,7 @@ export default function ManualFoodDialog({ open, onOpenChange, onPick, userId, i
       toast.success("Sparat i din livsmedelsbank");
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message || "Kunde inte spara");
+      toast.error(friendlyError(e, "Kunde inte spara"));
     } finally {
       savingRef.current = false;
       setSaving(false);

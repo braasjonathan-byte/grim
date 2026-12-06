@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { validateNumber, parseDecimal, macroKcal, kcalDeviation, formatDecimal } from "@/lib/inputValidation";
 import ConfirmValueDialog, { FieldError } from "@/components/ConfirmValueDialog";
 import { Slider } from "@/components/ui/slider";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Props {
   open: boolean;
@@ -145,7 +146,7 @@ export default function NutritionGoalsDialog({ open, onOpenChange, userId, onSav
     const h = validateNumber(height, "heightCm").value;
     if (a || w || h) {
       const { error: pErr } = await supabase.from("profiles").update({ age: a, weight_kg: w, height_cm: h, ...(gender ? { gender } : {}) } as any).eq("user_id", userId);
-      if (pErr) { setSaving(false); toast({ title: "Kunde inte spara", description: pErr.message, variant: "destructive" }); return; }
+      if (pErr) { setSaving(false); toast({ title: "Kunde inte spara", description: friendlyError(pErr), variant: "destructive" }); return; }
     }
     // Varje ändrad vikt sparas som dagens vägning så att målviktsgrafen följer den.
     if (w && initialWeight != null && Math.abs(w - initialWeight) > 0.01 || (w && initialWeight == null)) {
@@ -168,7 +169,7 @@ export default function NutritionGoalsDialog({ open, onOpenChange, userId, onSav
       ...Object.fromEntries(MICROS.map((m) => { const v = parseDecimal(micro[m.key] || ""); return [m.key, v > 0 ? v : null]; })),
     } as any, { onConflict: "user_id" });
     setSaving(false);
-    if (error) { toast({ title: "Kunde inte spara", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte spara", description: friendlyError(error), variant: "destructive" }); return; }
     toast({ title: "Mål sparade" });
     setSavedSnap(snapshot());
     setOrigMacros({ kcal, protein, fat, carbs });

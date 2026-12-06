@@ -11,6 +11,7 @@ import {
 import { buildWorkoutFromAiExercises, type AiExercise } from "@/lib/aiWorkoutImport";
 import { toRoutePoints } from "@/lib/importedRoute";
 import { buildWorkoutSeries, type WorkoutSeries } from "@/lib/workoutSeries";
+import { friendlyError } from "@/lib/friendlyError";
 
 export interface ImportedWorkout {
   name: string;
@@ -148,7 +149,7 @@ export default function ActivityFileImportDialog({ open, onClose, onConfirm, ini
     } catch (e) {
       toast({
         title: "Kunde inte läsa filen",
-        description: e instanceof Error ? e.message : "Välj en .gpx-, .tcx- eller .fit-fil.",
+        description: friendlyError(e, "Välj en .gpx-, .tcx- eller .fit-fil."),
         variant: "destructive",
       });
     } finally {

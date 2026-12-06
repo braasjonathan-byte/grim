@@ -12,6 +12,7 @@ import { RECIPE_CATEGORIES, type CuratedRecipe } from "@/data/curatedRecipes";
 import { gramsForFood } from "@/lib/nutritionCalc";
 import { convertedIngredient, ingredientUnitOptions, type FoodMeasure } from "@/lib/recipeIngredientUnits";
 import { SocialImage } from "@/components/SocialImage";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface RecipeEditorProps {
   open: boolean;
@@ -62,7 +63,7 @@ export default function RecipeEditor({ open, onOpenChange, userId, onSaved, init
     const path = `${userId}/recipes/${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from("social-images").upload(path, file, { contentType: file.type });
     setUploadingImage(false);
-    if (error) { toast({ title: "Kunde inte ladda upp bilden", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte ladda upp bilden", description: friendlyError(error), variant: "destructive" }); return; }
     setImageUrl(supabase.storage.from("social-images").getPublicUrl(path).data.publicUrl);
   };
 
@@ -93,7 +94,7 @@ export default function RecipeEditor({ open, onOpenChange, userId, onSaved, init
         if (cancelled) return;
         setLoading(false);
         if (error || !data) {
-          toast({ title: "Kunde inte ladda receptet", description: error?.message, variant: "destructive" });
+          toast({ title: "Kunde inte ladda receptet", description: friendlyError(error), variant: "destructive" });
           return;
         }
         setName((data as any).name || "");
@@ -224,7 +225,7 @@ export default function RecipeEditor({ open, onOpenChange, userId, onSaved, init
       ? await supabase.from("recipes").update(payload).eq("id", initialRecipeId!).eq("user_id", userId)
       : await supabase.from("recipes").insert(payload);
     setSaving(false);
-    if (error) { toast({ title: "Kunde inte spara", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte spara", description: friendlyError(error), variant: "destructive" }); return; }
     toast({ title: asCopy ? "Kopia sparad under Mina recept" : isEditing ? "Recept uppdaterat" : templateRecipe ? "Sparat som eget recept under Mina recept" : "Recept sparat" });
     reset();
     onSaved();
@@ -237,7 +238,7 @@ export default function RecipeEditor({ open, onOpenChange, userId, onSaved, init
     setSaving(true);
     const { error } = await supabase.from("recipes").delete().eq("id", initialRecipeId).eq("user_id", userId);
     setSaving(false);
-    if (error) { toast({ title: "Kunde inte radera receptet", description: error.message, variant: "destructive" }); return; }
+    if (error) { toast({ title: "Kunde inte radera receptet", description: friendlyError(error), variant: "destructive" }); return; }
     toast({ title: "Receptet raderat" });
     reset();
     onSaved();

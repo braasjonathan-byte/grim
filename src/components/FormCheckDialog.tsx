@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Aspect { rating?: string; comment?: string }
 interface FormFeedback {
@@ -197,7 +198,7 @@ export default function FormCheckDialog({ open, onOpenChange, exerciseName }: Pr
       if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
       setFeedback(data as FormFeedback);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analysen misslyckades");
+      toast.error(friendlyError(e, "Analysen misslyckades"));
     } finally {
       setLoading(false);
       if (inputRef.current) inputRef.current.value = "";

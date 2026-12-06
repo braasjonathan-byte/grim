@@ -9,6 +9,7 @@ import HonoraryBadge from "./HonoraryBadge";
 import FriendProfileView from "./FriendProfileView";
 import { SocialImage } from "@/components/SocialImage";
 import { useSessionDraft } from "@/hooks/useSessionDraft";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface EventGroupPageProps {
   groupId: string;
@@ -252,7 +253,7 @@ const EventGroupPage = ({ groupId, userId, isAdmin, onBack, onDeleted }: EventGr
       setImagePreview(null);
       loadPosts();
     } catch (err: any) {
-      toast.error("Kunde inte publicera: " + (err.message || ""));
+      toast.error("Kunde inte publicera: " + friendlyError(err));
     } finally {
       setUploading(false);
     }
