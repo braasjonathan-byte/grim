@@ -3063,7 +3063,6 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
         if (targetPlanForCond) {
           setShowExercisePicker(null);
           setIsWarmupMode(false);
-          if (exerciseName.trim().toLowerCase() === "cykeltrainer") sessionStorage.setItem("grim_trainer_open", planId);
           void addExerciseToPlan(targetPlanForCond, exerciseName);
         }
         return;
@@ -4441,7 +4440,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                               // Also update plan details text
                               const infoParts: string[] = [];
                               if (data.time) infoParts.push(`${data.time} min`);
-                              if (data.tempo) infoParts.push(`${data.tempo}${data.trainerSession ? " W" : "/km"}`);
+                              if (data.tempo) infoParts.push(`${data.tempo}/km`);
                               if (data.dist) infoParts.push(`${data.dist} km`);
                               if (data.elev) infoParts.push(`${data.elev} m stigning`);
                               if (data.pulse) infoParts.push(`${data.pulse} bpm`);
@@ -6300,7 +6299,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                                           });
                                           const infoParts: string[] = [];
                                           if (data.time) infoParts.push(`${data.time} min`);
-                                          if (data.tempo) infoParts.push(`${data.tempo}${data.trainerSession ? " W" : "/km"}`);
+                                          if (data.tempo) infoParts.push(`${data.tempo}/km`);
                                           if (data.dist) infoParts.push(`${data.dist} km`);
                                           if (data.pulse) infoParts.push(`${data.pulse} bpm`);
                                           const entry = infoParts.length > 0 ? `${condLineName} — ${infoParts.join(", ")}` : condLineName;
@@ -6408,7 +6407,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                                     });
                                     const infoParts: string[] = [];
                                     if (data.time) infoParts.push(`${data.time} min`);
-                                    if (data.tempo) infoParts.push(`${data.tempo}${data.trainerSession ? " W" : "/km"}`);
+                                    if (data.tempo) infoParts.push(`${data.tempo}/km`);
                                     if (data.dist) infoParts.push(`${data.dist} km`);
                                     if (data.pulse) infoParts.push(`${data.pulse} bpm`);
                                     const entry = infoParts.length > 0 ? `${sCondName} — ${infoParts.join(", ")}` : sCondName;
