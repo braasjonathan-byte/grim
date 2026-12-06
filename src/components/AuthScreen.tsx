@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { isAuthRejection } from "@/lib/authErrors";
 import { Eye, EyeOff, ArrowLeft, Fingerprint, Mail } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import grimIcon from "@/assets/grim-icon.webp";
@@ -49,15 +50,21 @@ const AuthScreen = ({ onAuth }: AuthScreenProps) => {
       const { error: loginError } = await supabase.auth.refreshSession({
         refresh_token: parked.refresh_token,
       });
-      // A refresh token is single-use: the new session is persisted by
-      // Supabase, so drop the parked copy either way.
-      clearBiometricLogin();
       if (loginError) {
-        setBioAvailable(false);
-        setError("Sessionen har gått ut – logga in med lösenord");
+        if (isAuthRejection(loginError)) {
+          // Servern avvisade token (ogiltig/förbrukad): den parkerade sessionen är värdelös.
+          clearBiometricLogin();
+          setBioAvailable(false);
+          setError("Sessionen har gått ut – logga in med lösenord");
+        } else {
+          // Nätfel eller serverfel: behåll fingeravtrycksinloggningen så att man kan försöka igen.
+          setError("Ingen anslutning just nu. Försök igen när du har nät, eller logga in med lösenord.");
+        }
         setBioLoading(false);
         return;
       }
+      // Nytt token är sparat av Supabase; den parkerade kopian är förbrukad.
+      clearBiometricLogin();
       setBioLoading(false);
       onAuth();
     } catch {

@@ -2,6 +2,7 @@ import { useAppSettings } from "@/lib/appSettings";
 import { listenWidgetLaunch, syncWidgetWeek } from "@/lib/nutritionWidget";
 import AppBanner from "@/components/admin/AppBanner";
 import { lazyRetry } from "@/lib/lazyRetry";
+import { handleBackPop, useBackLayer } from "@/lib/backStack";
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Users, LogOut, Bell, BarChart3, MessageCircle, Dumbbell, Calculator, HelpCircle, Apple, Home } from "lucide-react";
@@ -225,17 +226,28 @@ const Index = () => {
   }, []);
 
 
+  const tabRef = useRef<Tab>(tab);
+  tabRef.current = tab;
   // Wrap setTab to push browser history for Android back button support
   const setTab = useCallback((newTab: Tab) => {
     hapticLight();
     setTabState(newTab);
     localStorage.setItem("grim_active_tab", newTab);
-    window.history.pushState({ tab: newTab }, "", "");
+    // En ny historikpost bara när fliken faktiskt byts, annars växer bakåt-stacken för varje tryck.
+    if (newTab !== tabRef.current) window.history.pushState({ tab: newTab }, "", "");
+    tabRef.current = newTab;
     if (newTab === "social") {
       localStorage.setItem("grim_last_read_posts", new Date().toISOString());
       setUnreadPosts(0);
     }
   }, []);
+
+  // Bakåt ur administratörens vy av en annan användare tar tillbaka till Admin-fliken.
+  useBackLayer(!!adminViewUserId, () => {
+    setAdminViewUserId(null);
+    setTabState("calc");
+    localStorage.setItem("grim_active_tab", "calc");
+  });
 
   // Hemskärmswidget → öppna Kost direkt
   useEffect(() => listenWidgetLaunch((t) => { if (t === "nutrition") setTab("nutrition"); }), [setTab]);
@@ -279,6 +291,8 @@ const Index = () => {
     window.history.replaceState({ tab }, "", "");
 
     const handlePopState = (e: PopStateEvent) => {
+      // Bakåt stänger först öppna dialoger/paneler; byter inte flik.
+      if (handleBackPop()) return;
       if (e.state?.tab) {
         setTabState(e.state.tab);
         localStorage.setItem("grim_active_tab", e.state.tab);

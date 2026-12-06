@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createTicker } from "@/lib/wallClock";
 import { Timer, Play, Pause, RotateCcw } from "lucide-react";
 
 const WorkoutTimer = () => {
@@ -8,8 +9,10 @@ const WorkoutTimer = () => {
 
   useEffect(() => {
     if (running) {
+      const ticker = createTicker();
       intervalRef.current = window.setInterval(() => {
-        setSeconds((s) => s + 1);
+        const n = ticker.take();
+        setSeconds((s) => s + n);
       }, 1000);
     } else if (intervalRef.current) {
       clearInterval(intervalRef.current);

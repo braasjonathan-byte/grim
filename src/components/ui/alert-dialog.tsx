@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
+import BackLayer from "@/components/ui/BackLayer";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { RESPONSIVE_SHEET_CLASSES, SHEET_SAFE_AREA_STYLE } from "@/components/ui/responsiveSheet";
@@ -40,6 +41,7 @@ const AlertDialogContent = React.forwardRef<
       )}
       {...props}
     >
+      <BackLayer />
       {children}
       <div aria-hidden="true" className="sm:hidden -mt-4 shrink-0" style={SHEET_SAFE_AREA_STYLE} />
     </AlertDialogPrimitive.Content>

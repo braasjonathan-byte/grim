@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createTicker } from "@/lib/wallClock";
 import { Play, Pause, X, RotateCcw } from "lucide-react";
 import { playExerciseSwitch, playCountdownBeep, playGoBeep } from "@/lib/sounds";
 
@@ -73,9 +74,11 @@ const CircuitTimerDialog = ({
   // Work phase
   useEffect(() => {
     if (phase !== "work" || paused) return;
+    const ticker = createTicker();
     intervalRef.current = window.setInterval(() => {
+      const n = ticker.take();
       setSecondsLeft((prev) => {
-        if (prev <= 1) {
+        if (prev <= n) {
           clearTimer();
           const nextExIdx = currentExerciseIndex + 1;
           if (nextExIdx < exercises.length) {
@@ -105,10 +108,10 @@ const CircuitTimerDialog = ({
             }
           }
         }
-        if (prev <= 4 && prev > 1) {
+        if (prev - n >= 1 && prev - n <= 3) {
           playCountdownBeep();
         }
-        return prev - 1;
+        return prev - n;
       });
     }, 1000);
     return clearTimer;
@@ -118,16 +121,18 @@ const CircuitTimerDialog = ({
   useEffect(() => {
     if (phase !== "transition" || paused) return;
     playCountdownBeep();
+    const ticker = createTicker();
     intervalRef.current = window.setInterval(() => {
+      const n = ticker.take();
       setSecondsLeft((prev) => {
-        if (prev <= 1) {
+        if (prev <= n) {
           clearTimer();
           playGoBeep();
           setPhase("work");
           return getExerciseSec(currentExerciseIndex, currentRound);
         }
         playCountdownBeep();
-        return prev - 1;
+        return prev - n;
       });
     }, 1000);
     return clearTimer;
@@ -136,9 +141,11 @@ const CircuitTimerDialog = ({
   // Rest phase
   useEffect(() => {
     if (phase !== "rest" || paused) return;
+    const ticker = createTicker();
     intervalRef.current = window.setInterval(() => {
+      const n = ticker.take();
       setSecondsLeft((prev) => {
-        if (prev <= 1) {
+        if (prev <= n) {
           clearTimer();
           playGoBeep();
           const nextRound = currentRound + 1;
@@ -147,10 +154,10 @@ const CircuitTimerDialog = ({
           setPhase("work");
           return getExerciseSec(0, nextRound);
         }
-        if (prev <= 4 && prev > 1) {
+        if (prev - n >= 1 && prev - n <= 3) {
           playCountdownBeep();
         }
-        return prev - 1;
+        return prev - n;
       });
     }, 1000);
     return clearTimer;

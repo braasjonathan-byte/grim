@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createTicker } from "@/lib/wallClock";
 import { Play, Pause, RotateCcw, ChevronUp, ChevronDown, Maximize2, Minimize2, Settings, Hourglass, TimerReset, Heart, HeartOff, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { hapticAlarm } from "@/lib/haptics";
@@ -65,6 +66,8 @@ export const openMiniTimer = () => window.dispatchEvent(new CustomEvent(OPEN_MIN
 const MiniTimer = () => {
   const [seconds, setSeconds] = useState(0);
   const [running, setRunning] = useState(false);
+  const secondsRef = useRef(0);
+  secondsRef.current = seconds;
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) as Mode) || "stopwatch");
   const [label, setLabel] = useState("Timer");
   const [expanded, setExpanded] = useState(false);
@@ -113,18 +116,26 @@ const MiniTimer = () => {
   useEffect(() => {
     if (running) {
       finishedRef.current = false;
+      const ticker = createTicker();
       intervalRef.current = window.setInterval(() => {
-        setSeconds((s) => {
-          if (mode === "countdown") {
-            if (s <= 1) {
-              setRunning(false);
-              handleAlarm();
-              return 0;
-            }
-            return s - 1;
+        // Klocktid: efter skärmlås/bakgrund hoppar visningen rätt i stället för att ligga efter.
+        const n = ticker.take();
+        if (mode === "countdown") {
+          const next = secondsRef.current - n;
+          if (next <= 0) {
+            if (intervalRef.current) clearInterval(intervalRef.current);
+            secondsRef.current = 0;
+            setSeconds(0);
+            setRunning(false);
+            handleAlarm();
+          } else {
+            secondsRef.current = next;
+            setSeconds(next);
           }
-          return s + 1;
-        });
+        } else {
+          secondsRef.current += n;
+          setSeconds(secondsRef.current);
+        }
       }, 1000);
     } else if (intervalRef.current) {
       clearInterval(intervalRef.current);

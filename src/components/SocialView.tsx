@@ -1,4 +1,5 @@
 import { lazyRetry } from "@/lib/lazyRetry";
+import { useBackLayer } from "@/lib/backStack";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Users, Flame, ImagePlus, Send, Trash2, MessageCircle, Globe, UsersRound, X, Camera, Pin, MoreHorizontal, Dumbbell, Weight } from "lucide-react";
@@ -147,6 +148,7 @@ const SocialView = ({ userId, isAdmin, isHonorary = false, friendActivities, unr
   const [uiV2] = useState<boolean>(() => readSocialUiV2());
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+  useBackLayer(!!openGroupId, () => setOpenGroupId(null));
   const [pendingFriendId, setPendingFriendId] = useState<string | null>(null);
   const [postImages, setPostImages] = useState<Record<string, { image_url: string; caption: string | null }[]>>({});
   const [planStartDates, setPlanStartDates] = useState<Record<string, string | null>>({});
