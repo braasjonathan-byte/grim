@@ -2,6 +2,7 @@ import type { HistorySession } from "@/lib/workoutHistory";
 import { allCheckedSets, sessionVolumeKg } from "@/lib/checkedSets";
 import { summarizeCompletion } from "@/lib/workoutSummary";
 import type { InsightAnswer } from "@/lib/trainingInsights";
+import { addDaysToDateKey, toLocalDateKey } from "@/lib/dateUtils";
 
 const fmt = (n: number) => n.toLocaleString("sv-SE", { maximumFractionDigits: 1 });
 const lowerBody = /^(knäböj|frontböj|pausböj|benpress|marklyft|rumänsk marklyft|sumo marklyft|bulgarska utfall|enbensutfall|bencurl|benextension|hip thrust)$/i;
@@ -9,12 +10,12 @@ const running = /^(löpning|löpband|jogg|jogging)$/i;
 const timestamp = (s: HistorySession) => {
   const raw = s.completion.logged_weights?.__first_set_at__;
   const value = typeof raw === "string" ? Date.parse(raw) : NaN;
-  return Number.isFinite(value) && s.date === new Date(value).toISOString().slice(0, 10) ? value : null;
+  return Number.isFinite(value) && s.date === toLocalDateKey(new Date(value)) ? value : null;
 };
 
 /** Separate measured units: never invent a combined strength/cardio load score. */
 export function hybridAnswers(sessions: HistorySession[], today: string): InsightAnswer[] {
-  const offset = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+  const offset = (days: number) => addDaysToDateKey(today, -days);
   const unique = [...new Map(sessions.map(s => [s.id, s])).values()].filter(s => s.date && s.date >= offset(89) && s.date <= today);
   const weeks = Array.from({ length: 4 }, (_, i) => {
     const from = offset(27 - i * 7), to = offset(21 - i * 7);
@@ -28,7 +29,7 @@ export function hybridAnswers(sessions: HistorySession[], today: string): Insigh
     const time = timestamp(s), c = summarizeCompletion(s.completion.logged_weights).cardio;
     if (time === null || !c || c.count !== 1 || !running.test(c.primaryName) || c.minutes <= 0 || c.minutes > 1440 || c.distanceKm <= 0 || c.distanceKm > 300) continue;
     // Date-only leg sessions cannot establish a 48-hour interval: omit ambiguous runs.
-    if (legs.some(l => timestamp(l) === null && l.date && l.date <= (s.date ?? "") && l.date >= new Date(time - 2 * 86400000).toISOString().slice(0, 10))) continue;
+    if (legs.some(l => timestamp(l) === null && l.date && l.date <= (s.date ?? "") && l.date >= addDaysToDateKey(toLocalDateKey(new Date(time)), -2))) continue;
     const after = legs.some(l => { const t = timestamp(l); return t !== null && time > t && time - t <= 48 * 3600000; });
     // A mixed run/leg session is not an unexposed comparison.
     if (legs.some(l => l.id === s.id)) continue;

@@ -1,4 +1,5 @@
 import { format, getISOWeek } from "date-fns";
+import { toLocalDateKey as stockholmDateKey } from "@/lib/dateUtils";
 import { Bike, Dumbbell, Footprints, Moon, Waves } from "lucide-react";
 import type { PlanDay } from "@/components/workout/types";
 
@@ -20,8 +21,7 @@ export const parseDateKey = (value: string | null | undefined): Date | null => {
 export const toUtcDateKey = (date: Date) =>
   `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 
-export const toSafeLocalDateKey = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+export const toSafeLocalDateKey = (date: Date) => stockholmDateKey(date);
 
 export const addUtcDays = (date: Date, days: number) => new Date(date.getTime() + days * MS_PER_DAY);
 

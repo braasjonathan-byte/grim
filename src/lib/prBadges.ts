@@ -1,4 +1,4 @@
-import { isPlausibleSet, parseNum } from "@/lib/inputValidation";
+import { isPlausibleSet, parseNum, formatDecimal } from "@/lib/inputValidation";
 import { normalizeExerciseName } from "@/lib/exerciseNormalization";
 import { checkedSetsFor } from "@/lib/checkedSets";
 
@@ -52,6 +52,17 @@ export function signedBwLoad(kg: number, mode: BwMode | null | undefined, exerci
   if (kg < 0) return kg;
   if (mode === "sub" || isAssistedName(exerciseName)) return kg === 0 ? 0 : -kg;
   return kg;
+}
+
+
+/** Visning av vikt eller assistans: "80 kg", "BW" eller "20 kg hjälp". */
+export function formatLoadLabel(kg: number, reps?: number): string {
+  const load = !Number.isFinite(kg) || kg === 0
+    ? "BW"
+    : kg < 0
+      ? `${formatDecimal(-kg)} kg hjälp`
+      : `${formatDecimal(kg)} kg`;
+  return reps && reps > 0 ? `${load} × ${reps}` : load;
 }
 
 /**

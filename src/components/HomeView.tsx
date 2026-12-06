@@ -422,7 +422,7 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
   // «Vila» utan övningar är en vilodag – inte ett pass som saknar övningar.
   const todayKind = classifyToday(todaysPlans);
 
-  const upcomingWorkout = useMemo(() => nextPlannedWorkout(plans, completions, planStartDate, now.toISOString().slice(0, 10)), [plans, completions, planStartDate, todayKey]);
+  const upcomingWorkout = useMemo(() => nextPlannedWorkout(plans, completions, planStartDate, todayKey), [plans, completions, planStartDate, todayKey]);
 
   const weekPlanned = useMemo(() => {
     const dayKeys = new Set(
@@ -633,7 +633,7 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
         )}
       </section>
 
-      {upcomingWorkout && (todayDone || todayKind === "rest" || upcomingWorkout.date !== now.toISOString().slice(0, 10)) && (
+      {upcomingWorkout && (todayDone || todayKind === "rest" || upcomingWorkout.date !== todayKey) && (
         <section className="border-b border-border py-4 space-y-3" aria-label="Nästa planerade pass">
           <div className="flex items-center gap-2">
             <Dumbbell className="h-4 w-4 text-primary" />
@@ -648,7 +648,7 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
         </section>
       )}
 
-      <HomeReturnSummary userId={userId} today={now.toISOString().slice(0, 10)} onOpenStats={() => onNavigate("stats")} />
+      <HomeReturnSummary userId={userId} today={todayKey} onOpenStats={() => onNavigate("stats")} />
 
       {/* 3. Dagens kost: kalorier och protein */}
       {nutritionOn && nutritionToday && (

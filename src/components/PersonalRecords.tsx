@@ -1,10 +1,12 @@
-import { checkedSetsFor } from "@/lib/checkedSets";
 import { useState, useEffect, useMemo } from "react";
-import { parseNum, isPlausibleSet, formatDecimal } from "@/lib/inputValidation";
+import { parseNum, formatDecimal } from "@/lib/inputValidation";
 import { supabase } from "@/integrations/supabase/client";
 import { Trophy, TrendingUp, Equal, TrendingDown, Star, ChevronDown, Target, X, Calendar, Pencil } from "lucide-react";
 import { normalizeExerciseName } from "@/lib/exerciseNormalization";
 import { getStrengthPercentile, type StrengthPercentile } from "@/lib/strengthPercentile";
+import { buildExerciseRecords } from "@/lib/personalRecords";
+import { formatLoadLabel } from "@/lib/prBadges";
+import { parseDateKeyNoonUtc } from "@/lib/dateUtils";
 
 interface PersonalRecordsProps {
   userId: string;
@@ -16,6 +18,7 @@ interface CompletionRow {
   done: boolean;
   updated_at: string;
   logged_weights: Record<string, number> | null;
+  archived_plan_start_date?: string | null;
 }
 
 interface PRRecord {
@@ -25,6 +28,7 @@ interface PRRecord {
   date: string;
   week: number;
   trend: "up" | "same" | "down" | "first";
+  signed?: boolean;
 }
 
 interface PRGoal {
@@ -45,6 +49,7 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
   const [editDialog, setEditDialog] = useState<{exercise: string; currentWeight: number;} | null>(null);
   const [editWeight, setEditWeight] = useState("");
   const [gender, setGender] = useState<string | null>(null);
+  const [planStart, setPlanStart] = useState<string | null>(null);
   const [percentilePopup, setPercentilePopup] = useState<{exercise: string; weight: number; data: StrengthPercentile} | null>(null);
 
   useEffect(() => {
@@ -59,14 +64,14 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
     supabase.from("pr_stars").select("exercise").eq("user_id", userId),
     supabase.from("pr_goals").select("exercise, target_weight, target_date").eq("user_id", userId),
     supabase.from("pr_overrides").select("exercise, weight").eq("user_id", userId),
-    supabase.from("profiles").select("gender").eq("user_id", userId).single(),
+    supabase.from("profiles").select("gender, plan_start_date").eq("user_id", userId).single(),
     supabase.from("archived_plans").select("completion_data, archived_at").eq("user_id", userId)]
     ).then(([compRes, starsRes, goalsRes, overRes, profileRes, archRes]) => {
       if (compRes.data) {
         const archived = ((archRes.data || []) as any[]).flatMap((a) =>
           (Array.isArray(a.completion_data) ? a.completion_data : [])
             .filter((c: any) => c?.done)
-            .map((c: any) => ({ week: c.week, day: c.day, done: true, updated_at: c.updated_at || a.archived_at, logged_weights: c.logged_weights })));
+            .map((c: any) => ({ week: c.week, day: c.day, done: true, updated_at: c.updated_at || a.archived_at, logged_weights: c.logged_weights, archived_plan_start_date: a.plan_start_date || null })));
         setCompletions(
           [...archived, ...compRes.data].sort((x: any, y: any) => String(x.updated_at).localeCompare(String(y.updated_at))).map((c: any) => ({
             ...c,
@@ -96,77 +101,30 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
       if (profileRes.data?.gender) {
         setGender(profileRes.data.gender);
       }
+      if (profileRes.data?.plan_start_date) {
+        setPlanStart(profileRes.data.plan_start_date);
+      }
     });
   }, [userId]);
 
   const records = useMemo(() => {
-    const prMap = new Map<string, {weight: number;reps?: number;date: string;week: number;previousBest: number | null;}>();
-
-    for (const c of completions) {
-      if (!c.logged_weights) continue;
-      for (const [ex, w] of Object.entries(c.logged_weights)) {
-        // Handle legacy format: exerciseName: weight (number)
-        if (!ex.startsWith("__")) {
-          if (typeof w !== "number" || w <= 0 || !isPlausibleSet(w, 0)) continue;
-          const cleanEx = ex.replace(/( —)+$/, "");
-          const normName = normalizeExerciseName(cleanEx);
-          const existing = prMap.get(normName);
-          if (!existing || w > existing.weight) {
-            prMap.set(normName, {
-              weight: w,
-              date: c.updated_at,
-              week: c.week,
-              previousBest: existing?.weight ?? null
-            });
-          }
-          continue;
-        }
-        // Modern format: only checked-off sets count (same rule as history/PR badges)
-        if (ex.startsWith("__setdata__")) {
-          const rawName = ex.replace("__setdata__", "");
-          const exerciseName = normalizeExerciseName(rawName.replace(/( —)+$/, ""));
-          const sets = checkedSetsFor(c.logged_weights as Record<string, any>, rawName);
-          const maxKg = Math.max(0, ...sets.map((s) => parseNum(s.kg) || 0));
-          if (maxKg <= 0) continue;
-          const existing = prMap.get(exerciseName);
-          if (!existing || maxKg > existing.weight) {
-            const repsAtMax = Math.max(0, ...sets.filter((s) => (parseNum(s.kg) || 0) === maxKg).map((s) => Math.round(parseNum(s.reps) || 0)));
-            prMap.set(exerciseName, { weight: maxKg, reps: repsAtMax || undefined, date: c.updated_at, week: c.week, previousBest: existing?.weight ?? null });
-          }
-        }
-      }
-    }
-
-    const result: PRRecord[] = [];
-    for (const [exercise, data] of prMap) {
-      // Apply manual override if it exists and is higher
-      const override = overrides.get(exercise);
-      const finalWeight = override !== undefined && override > data.weight ? override : data.weight;
-      
+    const built = buildExerciseRecords(completions, planStart, overrides);
+    const result: PRRecord[] = built.map((rec) => {
       let trend: PRRecord["trend"] = "first";
-      if (data.previousBest !== null) {
-        if (finalWeight > data.previousBest) trend = "up";else
-        if (finalWeight === data.previousBest) trend = "same";else
-        trend = "down";
+      if (rec.previousBest !== null) {
+        if (rec.weight > rec.previousBest) trend = "up";
+        else if (rec.weight === rec.previousBest) trend = "same";
+        else trend = "down";
       }
-      result.push({ exercise, weight: finalWeight, reps: finalWeight === data.weight ? data.reps : undefined, date: data.date, week: data.week, trend });
-    }
-
-    // Also add overrides for exercises not in completions
-    for (const [exercise, weight] of overrides) {
-      if (!prMap.has(exercise)) {
-        result.push({ exercise, weight, date: new Date().toISOString(), week: 0, trend: "first" });
-      }
-    }
-
-    // Sort: starred first, then by weight
+      return { exercise: rec.exercise, weight: rec.weight, reps: rec.reps, date: rec.date, week: rec.week, trend, signed: rec.signed };
+    });
     return result.sort((a, b) => {
       const aStarred = stars.has(a.exercise) ? 1 : 0;
       const bStarred = stars.has(b.exercise) ? 1 : 0;
       if (aStarred !== bStarred) return bStarred - aStarred;
       return b.weight - a.weight;
     });
-  }, [completions, stars, overrides]);
+  }, [completions, stars, overrides, planStart]);
 
   const toggleStar = async (exercise: string) => {
     const newStars = new Set(stars);
@@ -320,6 +278,7 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (pr.signed) return;
                   const data = getStrengthPercentile(pr.exercise, pr.weight, gender);
                   if (data) {
                     setPercentilePopup({ exercise: pr.exercise, weight: pr.weight, data });
@@ -328,7 +287,9 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
                 className="text-left group/weight"
               >
                 <p className="text-xl font-black group-hover/weight:text-primary transition-colors">
-                  {formatDecimal(pr.weight)} <span className="text-xs font-normal text-muted-foreground">kg{pr.reps ? ` × ${pr.reps}` : ""}</span>
+                  {pr.signed
+                    ? <span className="text-xs font-normal text-muted-foreground">{formatLoadLabel(pr.weight, pr.reps)}</span>
+                    : <>{formatDecimal(pr.weight)} <span className="text-xs font-normal text-muted-foreground">kg{pr.reps ? ` × ${pr.reps}` : ""}</span></>}
                 </p>
               </button>
 
@@ -358,7 +319,7 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
 
               <div className="flex items-center justify-between">
                 <p className="text-[10px] text-muted-foreground">
-                  {pr.week > 0 ? `V${pr.week} · ` : ""}{new Date(pr.date).toLocaleDateString("sv-SE", { day: "numeric", month: "short" })}
+                  {pr.week > 0 ? `V${pr.week} · ` : ""}{parseDateKeyNoonUtc(pr.date.slice(0, 10)).toLocaleDateString("sv-SE", { day: "numeric", month: "short", timeZone: "UTC" })}
                 </p>
                 <div className="flex items-center gap-1">
                   <button

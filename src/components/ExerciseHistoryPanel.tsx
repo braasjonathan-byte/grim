@@ -1,5 +1,5 @@
 import { getSetTypes } from "@/lib/setTypes";
-import { isPlausibleSet, parseNum, formatDecimal, IMPLAUSIBLE_LABEL } from "@/lib/inputValidation";
+import { isPlausibleSet, parseNum, IMPLAUSIBLE_LABEL } from "@/lib/inputValidation";
 import { getCardioDistUnit, getStoredCardioMode, resolveTempoDisplay } from "@/lib/cardioUnits";
 import { useEffect, useState } from "react";
 import { Loader2, TrendingUp } from "lucide-react";
@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import E1rmChart from "@/components/E1rmChart";
 import { suggestProgression } from "@/lib/progression";
+import { bwModeFor, formatLoadLabel, hasAssistedSets, isAssistedName, signedBwLoad } from "@/lib/prBadges";
 import { sv } from "date-fns/locale";
 
 interface StrengthSet {
@@ -24,6 +25,7 @@ interface HistorySession {
   topKg: number;
   totalVolume: number;
   isPr: boolean;
+  assisted?: boolean;
   cardio?: {
     time?: string;
     dist?: string;
@@ -157,16 +159,23 @@ const ExerciseHistoryPanel = ({
             const value = weights[k];
             if (k.startsWith("__setdata__")) {
               if (normalizeKey(k.replace(/^__setdata__/, "")) !== targetKey) continue;
-              const sets = safelyParseSets(value, getSetTypes(weights, k.replace(/^__setdata__/, "")));
+              const rawName = k.replace(/^__setdata__/, "");
+              const sets = safelyParseSets(value, getSetTypes(weights, rawName)).map((s, i) => ({
+                ...s,
+                kg: signedBwLoad(s.kg, bwModeFor(weights, rawName, i), rawName),
+              }));
               if (sets.length === 0) continue;
+              const work = sets.filter((s) => !s.implausible && !s.warmup);
+              const assisted = hasAssistedSets(weights, rawName) || isAssistedName(rawName) || work.some((s) => s.kg < 0);
               collected.push({
                 date,
                 kind: "strength",
                 source,
                 sets,
-                topKg: Math.max(0, ...sets.filter((s) => !s.implausible && !s.warmup).map((s) => s.kg)),
-                totalVolume: sets.filter((s) => !s.implausible && !s.warmup).reduce((sum, s) => sum + s.kg * s.reps, 0),
+                topKg: work.length ? (assisted ? Math.max(...work.map((s) => s.kg)) : Math.max(0, ...work.map((s) => s.kg))) : 0,
+                totalVolume: work.reduce((sum, s) => sum + (s.kg > 0 ? s.kg * s.reps : 0), 0),
                 isPr: false,
+                assisted,
               });
             } else if (k.startsWith("__cond__")) {
               if (normalizeKey(k.replace(/^__cond__/, "")) !== targetKey) continue;
@@ -185,14 +194,17 @@ const ExerciseHistoryPanel = ({
               // Äldre format utan prefix
               const sets = legacySets(value);
               if (sets.length === 0) continue;
+              const work = sets.filter((s) => !s.implausible && !s.warmup);
+              const assisted = isAssistedName(k) || work.some((s) => s.kg < 0);
               collected.push({
                 date,
                 kind: "strength",
                 source,
                 sets,
-                topKg: Math.max(0, ...sets.filter((s) => !s.implausible && !s.warmup).map((s) => s.kg)),
-                totalVolume: sets.filter((s) => !s.implausible && !s.warmup).reduce((sum, s) => sum + s.kg * s.reps, 0),
+                topKg: work.length ? (assisted ? Math.max(...work.map((s) => s.kg)) : Math.max(0, ...work.map((s) => s.kg))) : 0,
+                totalVolume: work.reduce((sum, s) => sum + (s.kg > 0 ? s.kg * s.reps : 0), 0),
                 isPr: false,
+                assisted,
               });
             }
           }
@@ -236,7 +248,7 @@ const ExerciseHistoryPanel = ({
         // PR-märkning (styrka: tyngsta set, kondition: längsta distans)
         const chrono = [...unique].sort((a, b) => a.date.getTime() - b.date.getTime());
         const prTimes = new Set<number>();
-        let bestKg = 0;
+        let bestKg = Number.NEGATIVE_INFINITY;
         let bestDist = 0;
         for (const s of chrono) {
           if (s.kind === "strength") {
@@ -302,11 +314,12 @@ const ExerciseHistoryPanel = ({
         const latest = [...strength].sort((a, b) => b.date.getTime() - a.date.getTime())[0];
         const clean = latest.sets.filter((st) => !st.implausible && !st.warmup);
         const reps = clean.map((st) => st.reps).filter((r) => r > 0);
-        const sug = suggestProgression(clean, reps.length ? Math.max(...reps) : undefined);
+        const assisted = latest.assisted || isAssistedName(exerciseName) || clean.some((st) => st.kg < 0);
+        const sug = suggestProgression(clean, reps.length ? Math.max(...reps) : undefined, { assisted });
         return (
           <>
             {sug && <p className="text-[11px] font-semibold text-primary">Nästa pass: {sug.label}</p>}
-            <E1rmChart sessions={strength.map((x) => ({ date: x.date, sets: x.sets.filter((st) => !st.implausible && !st.warmup) }))} />
+            {!assisted && <E1rmChart sessions={strength.map((x) => ({ date: x.date, sets: x.sets.filter((st) => !st.implausible && !st.warmup) }))} />}
           </>
         );
       })()}
@@ -336,15 +349,14 @@ const ExerciseHistoryPanel = ({
                     key={i}
                     className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-card border border-border"
                   >
-                    {set.reps > 0 ? `${set.reps} × ` : ""}
-                    {set.kg > 0 ? `${formatDecimal(set.kg)}kg` : "BW"}{set.warmup && <span className="ml-1 text-[9px] font-bold uppercase text-muted-foreground">U</span>}{set.implausible && !set.warmup && <span className="ml-1 text-destructive font-semibold">{IMPLAUSIBLE_LABEL}</span>}
+                    {formatLoadLabel(set.kg, set.reps > 0 ? set.reps : undefined)}{set.warmup && <span className="ml-1 text-[9px] font-bold uppercase text-muted-foreground">U</span>}{set.implausible && !set.warmup && <span className="ml-1 text-destructive font-semibold">{IMPLAUSIBLE_LABEL}</span>}
                   </span>
                 ))}
               </div>
               <div className="flex items-center gap-3 text-[10px] text-muted-foreground pt-0.5">
                 <span>
                   Topp:{" "}
-                  <span className="font-bold text-foreground">{s.topKg > 0 ? `${s.topKg}kg` : "BW"}</span>
+                  <span className="font-bold text-foreground">{formatLoadLabel(s.topKg)}</span>
                 </span>
                 {s.totalVolume > 0 && (
                   <span>

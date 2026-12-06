@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Clock, Plus, RotateCcw } from "lucide-react";
 import type { PickedItem } from "./FoodPickerDialog";
+import { addDaysToDateKey, todayLocalDateKey } from "@/lib/dateUtils";
 
 /** Map clock time to a default meal slot (Lifesum-style). */
 export function slotForNow(d = new Date()): string {
@@ -42,7 +43,7 @@ export default function MealSuggestions({ userId, meal, onPick, onPickMany }: Pr
     if (!userId) return;
     let cancelled = false;
     (async () => {
-      const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+      const since = addDaysToDateKey(todayLocalDateKey(), -60);
       const { data } = await supabase.from("meal_logs")
         .select("item_name,amount,unit,kcal,protein_g,fat_g,carbs_g,fiber_g,food_id,custom_food_id,recipe_id,meal_type,log_date,created_at,sugar_g,nova_group")
         .eq("user_id", userId).gte("log_date", since)
@@ -56,7 +57,7 @@ export default function MealSuggestions({ userId, meal, onPick, onPickMany }: Pr
         if (g) g.n++; else groups.set(k, { p: toPicked(l), n: 1 });
       }
       setItems([...groups.values()].sort((a, b) => b.n - a.n).slice(0, 8));
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayLocalDateKey();
       const prevDate = rows.find((r) => r.log_date < today)?.log_date;
       const prev = prevDate ? rows.filter((r) => r.log_date === prevDate) : [];
       setLastMeal(prev.length > 1 ? { date: prevDate!, items: prev.map(toPicked) } : null);

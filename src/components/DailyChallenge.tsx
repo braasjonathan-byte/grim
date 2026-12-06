@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { todayLocalDateKey } from "@/lib/dateUtils";
 import { supabase } from "@/integrations/supabase/client";
 import { useDailyChallenges } from "@/lib/liveContent";
 import { Swords, Check, X, AlertTriangle } from "lucide-react";
@@ -13,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-const getTodayStr = () => new Date().toISOString().slice(0, 10);
+const getTodayStr = () => todayLocalDateKey();
 
 interface DailyChallengeProps {
   userId: string;

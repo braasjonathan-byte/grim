@@ -3,13 +3,13 @@ import { insertMealLogs } from "@/lib/offlineNutrition";
 import type { PickedItem } from "@/components/FoodPickerDialog";
 import { isPlausibleMealLog } from "@/lib/inputValidation";
 import { pickMicros } from "@/lib/micronutrients";
+import { addDaysToDateKey } from "@/lib/dateUtils";
 
 export async function loadDayGoalFoods(userId: string, dateKey: string): Promise<PickedItem[]> {
-  const since = new Date(`${dateKey}T00:00:00Z`);
-  since.setUTCDate(since.getUTCDate() - 60);
+  const since = addDaysToDateKey(dateKey, -60);
   const [history, basics] = await Promise.all([
     supabase.from("meal_logs").select("*").eq("user_id", userId)
-      .gte("log_date", since.toISOString().slice(0, 10)).lte("log_date", dateKey)
+      .gte("log_date", since).lte("log_date", dateKey)
       .order("created_at", { ascending: false }).limit(500),
     supabase.from("foods").select("*")
       .or("name.ilike.kvarg%,name.ilike.ägg%kokt%,name.ilike.havregryn%,name.ilike.banan%,name.ilike.blåbär%,name.ilike.knäckebröd%,name.ilike.keso%")

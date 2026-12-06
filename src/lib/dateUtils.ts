@@ -1,17 +1,43 @@
 /**
  * Date helpers that avoid timezone-shift bugs.
  *
+ * Calendar days in Grim follow Europe/Stockholm, not UTC and not whatever
+ * timezone the device or CI runner happens to use. `toISOString().slice(0, 10)`
+ * is wrong after 22:00 during summer time (and after 23:00 in winter).
+ *
  * The shadcn `Calendar` component returns a `Date` at LOCAL midnight.
  * Calling `.toISOString()` on that converts to UTC, which in any
  * timezone east of UTC (e.g. Sweden CET/CEST) rolls the date back
- * to the previous day. These helpers normalize a calendar day to
- * noon UTC so the ISO string round-trips to the same calendar date
- * everywhere on Earth.
+ * to the previous day. These helpers also keep a calendar-day Date
+ * anchored at noon UTC so the ISO string round-trips to the same day.
  */
 
-/** YYYY-MM-DD using the date's local components (no timezone shift). */
-export const toLocalDateKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+export const APP_TIME_ZONE = "Europe/Stockholm";
+
+/** YYYY-MM-DD for `date` in Europe/Stockholm. */
+export const toLocalDateKey = (date: Date): string => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: APP_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
+
+/** Today's calendar date in Europe/Stockholm. */
+export const todayLocalDateKey = (): string => toLocalDateKey(new Date());
+
+/**
+ * Shift a YYYY-MM-DD calendar key by a whole number of days.
+ * Safe around DST: the key is treated as a calendar date, not a time-of-day.
+ */
+export const addDaysToDateKey = (key: string, days: number): string => {
+  const d = parseDateKeyNoonUtc(key);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
 
 /**
  * Convert a calendar-day Date (typically local midnight from a date

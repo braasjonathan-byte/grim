@@ -5,6 +5,7 @@ import { hasValidSessionFor } from "@/lib/sessionGuard";
 import { getWorkoutDistanceKm } from "@/lib/workoutDistance";
 import { isCompletedWorkout } from "@/lib/completionCounting";
 import { longestStreakFromDates } from "@/lib/streak";
+import { addDaysToDateKey, todayLocalDateKey } from "@/lib/dateUtils";
 
 export type AchievementDifficulty = "brons" | "silver" | "guld" | "legend";
 
@@ -166,14 +167,11 @@ export const calculateAchievementMetrics = (
 
   let currentStreak = 0;
   if (dateSet.size > 0) {
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    const cursor = new Date(today);
-    const todayStr = today.toISOString().slice(0, 10);
-    if (!dateSet.has(todayStr)) cursor.setUTCDate(cursor.getUTCDate() - 1);
-    while (dateSet.has(cursor.toISOString().slice(0, 10))) {
+    let cursor = todayLocalDateKey();
+    if (!dateSet.has(cursor)) cursor = addDaysToDateKey(cursor, -1);
+    while (dateSet.has(cursor)) {
       currentStreak += 1;
-      cursor.setUTCDate(cursor.getUTCDate() - 1);
+      cursor = addDaysToDateKey(cursor, -1);
     }
   }
 

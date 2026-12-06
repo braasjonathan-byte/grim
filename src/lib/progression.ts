@@ -17,12 +17,27 @@ export function bestE1rm(sets: PSet[]): number {
  * - annars → +1 rep på samma vikt
  * - kroppsvikt (kg 0) → +1 rep
  */
-export function suggestProgression(last: PSet[], targetReps?: number): { kg: number; reps: number; label: string } | null {
+export function suggestProgression(last: PSet[], targetReps?: number, opts?: { assisted?: boolean }): { kg: number; reps: number; label: string } | null {
   const work = last.filter((s) => s.reps > 0);
   if (work.length === 0) return null;
   const topKg = Math.max(...work.map((s) => s.kg));
   const top = work.filter((s) => s.kg === topKg);
   const minReps = Math.min(...top.map((s) => s.reps));
+  const f = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
+  // Assisterade övningar: kg är signerad last (−20 = 20 kg hjälp). Framsteg = mindre hjälp.
+  if (opts?.assisted && topKg < 0) {
+    const help = -topKg;
+    const target = targetReps && targetReps > 0 ? targetReps : minReps;
+    const hitAll = top.every((s) => s.reps >= target) && (!targetReps || minReps >= targetReps);
+    if (hitAll && targetReps) {
+      const inc = help <= 20 ? 2.5 : 5;
+      const next = Math.max(0, Math.round((help - inc) * 100) / 100);
+      return next === 0
+        ? { kg: 0, reps: targetReps, label: `Utan hjälp × ${targetReps}` }
+        : { kg: -next, reps: targetReps, label: `−${f(help - next)} kg hjälp → ${f(next)} kg hjälp × ${targetReps}` };
+    }
+    return { kg: topKg, reps: minReps + 1, label: `+1 rep (${f(help)} kg hjälp × ${minReps + 1})` };
+  }
   if (topKg <= 0) return { kg: 0, reps: minReps + 1, label: `+1 rep (${minReps + 1})` };
   const target = targetReps && targetReps > 0 ? targetReps : minReps;
   const hitAll = top.every((s) => s.reps >= target) && (!targetReps || minReps >= targetReps);

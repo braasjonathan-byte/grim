@@ -1,5 +1,6 @@
 import type { HistorySession } from "@/lib/workoutHistory";
 import { getPlanDayDateValue, planHasAnyExercise, toUtcDateKey, parseDateKey } from "@/lib/workoutDayUtils";
+import { addDaysToDateKey } from "@/lib/dateUtils";
 import { trainingInsights } from "@/lib/trainingInsights";
 
 type Plan = { week: number; day: string; details: string | null; session_name?: string | null };
@@ -19,7 +20,7 @@ export function nextPlannedWorkout(plans: Plan[], completions: Completion[], pla
 
 /** Seven UTC dates ending today, compared with the preceding seven dates. */
 export function homeReturnSummary(sessions: HistorySession[], today: string) {
-  const offset = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+  const offset = (days: number) => addDaysToDateKey(today, -days);
   const from = offset(6), previousFrom = offset(13), previousTo = offset(7);
   const unique = [...new Map(sessions.map(s => [s.id, s])).values()];
   const recent = unique.filter(s => s.date && s.date >= from && s.date <= today);

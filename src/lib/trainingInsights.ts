@@ -1,6 +1,7 @@
 import type { HistorySession } from "@/lib/workoutHistory";
 import { allCheckedSets, setVolumeKg } from "@/lib/checkedSets";
 import { summarizeCompletion } from "@/lib/workoutSummary";
+import { addDaysToDateKey, todayLocalDateKey } from "@/lib/dateUtils";
 
 export interface TrainingInsight { title: string; detail: string; kind?: "strength" | "cardio" | "frequency" | "weight"; measuredDate?: string }
 const fmt = (n: number) => n.toLocaleString("sv-SE", { maximumFractionDigits: 1 });
@@ -51,8 +52,8 @@ export function weightInsight(rows: { log_date: string; weight_kg: number }[]): 
 }
 
 export interface InsightAnswer { question: string; period: string; items: TrainingInsight[] }
-export function insightAnswers(sessions: HistorySession[], weights: { log_date: string; weight_kg: number }[], today = new Date().toISOString().slice(0, 10)): InsightAnswer[] {
-  const offset = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+export function insightAnswers(sessions: HistorySession[], weights: { log_date: string; weight_kg: number }[], today = todayLocalDateKey()): InsightAnswer[] {
+  const offset = (days: number) => addDaysToDateKey(today, -days);
   const start = offset(27), comparisonStart = offset(89);
   const recent = sessions.filter(s => s.date && s.date >= start && s.date <= today);
   const weeklyDays = Array.from({ length: 4 }, (_, index) => {

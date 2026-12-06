@@ -1,5 +1,6 @@
 import { isPlausibleSet, parseNum } from "@/lib/inputValidation";
 import { supabase } from "@/integrations/supabase/client";
+import { addDaysToDateKey, todayLocalDateKey } from "@/lib/dateUtils";
 
 export interface IdentityTitle {
   id: string;
@@ -132,12 +133,11 @@ function computeStats(rows: any[]): IdentityStats {
 
   // Current streak of consecutive days with a completed workout (today or yesterday anchors it)
   let streak = 0;
-  const cursor = new Date();
-  const key = (d: Date) => d.toISOString().slice(0, 10);
-  if (!dateSet.has(key(cursor))) cursor.setDate(cursor.getDate() - 1);
-  while (dateSet.has(key(cursor)) && streak < 400) {
+  let cursor = todayLocalDateKey();
+  if (!dateSet.has(cursor)) cursor = addDaysToDateKey(cursor, -1);
+  while (dateSet.has(cursor) && streak < 400) {
     streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
+    cursor = addDaysToDateKey(cursor, -1);
   }
 
   const workouts = rows.filter((r) => r?.done).length;

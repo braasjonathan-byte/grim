@@ -26,3 +26,10 @@ describe("ExerciseHistoryPanel uppvärmningsset", () => {
     expect(isPlausibleSet(9999, 5)).toBe(false);
   });
 });
+
+  it("behåller negativ hjälp så historiken inte visar BW", () => {
+    const sets = safelyParseSets([{ kg: -20, reps: 8 }], "n");
+    expect(sets).toHaveLength(1);
+    expect(sets[0].kg).toBe(-20);
+    expect(sets[0].reps).toBe(8);
+  });

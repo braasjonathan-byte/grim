@@ -76,7 +76,8 @@ export default defineConfig(({ mode }) => ({
         "Samsung >= 7",
         "not dead",
       ],
-      modernPolyfills: true,
+      // Modern browsers already have these APIs; extra polyfills only bloat the main bundle.
+      modernPolyfills: false,
       renderLegacyChunks: true,
     }),
     VitePWA({

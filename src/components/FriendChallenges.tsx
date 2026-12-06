@@ -12,7 +12,7 @@ import { getWorkoutDistanceKm } from "@/lib/workoutDistance";
 import { challengePhase } from "@/lib/socialConversation";
 import { format } from "date-fns";
 import { sv } from "date-fns/locale";
-import { parseDateKeyNoonUtc, toLocalDateKey } from "@/lib/dateUtils";
+import { addDaysToDateKey, parseDateKeyNoonUtc, toLocalDateKey, todayLocalDateKey } from "@/lib/dateUtils";
 import { getCompletionStatsDate } from "@/components/WorkoutStats";
 
 type Metric = "pass" | "days" | "distance" | "volume";
@@ -36,8 +36,8 @@ interface Challenge {
 
 interface Standing { userId: string; nickname: string; value: number }
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const todayIso = () => todayLocalDateKey();
+const inDays = (n: number) => addDaysToDateKey(todayLocalDateKey(), n);
 const fmt = (n: number, d = 1) => Number(n || 0).toLocaleString("sv-SE", { maximumFractionDigits: d });
 
 interface Props { userId: string }
