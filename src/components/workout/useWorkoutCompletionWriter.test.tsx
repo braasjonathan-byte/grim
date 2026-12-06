@@ -68,4 +68,43 @@ describe("workout completion writer", () => {
     expect(mocks.dequeue).not.toHaveBeenCalled();
     expect(mocks.queue).toHaveBeenCalledWith("workout_completions", expect.objectContaining({ logged_weights: { other: 42, newSet: 1 } }), "user_id,week,day");
   });
+
+  it("never lets a late answer for an older save empty the queue of a newer save", async () => {
+    let resolveFirst: (v: { error: null }) => void = () => {};
+    mocks.upsert
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce({ error: { message: "network" } });
+    const { result } = renderHook(useFixture);
+    let first: Promise<void> | undefined;
+    let second: Promise<void> | undefined;
+    act(() => { first = result.current.safeUpsertCompletion(1, "Måndag", { logged_tempo: "5:00" }); });
+    await waitFor(() => expect(mocks.upsert).toHaveBeenCalledTimes(1));
+    act(() => { second = result.current.safeUpsertCompletion(1, "Måndag", { logged_distance_km: 7 }); });
+    await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(2));
+    resolveFirst({ error: null });
+    await act(async () => { await first; await second; });
+    // Andra sparningen fick ett nätfel: dess version måste ligga kvar i kön.
+    expect(mocks.dequeue).not.toHaveBeenCalled();
+    expect(mocks.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends writes for the same pass one after another", async () => {
+    const order: string[] = [];
+    let release: () => void = () => {};
+    mocks.upsert
+      .mockImplementationOnce(() => new Promise((resolve) => { order.push("start1"); release = () => { order.push("end1"); resolve({ error: null }); }; }))
+      .mockImplementationOnce(async () => { order.push("start2"); return { error: null }; });
+    const { result } = renderHook(useFixture);
+    let first: Promise<void> | undefined;
+    let second: Promise<void> | undefined;
+    act(() => { first = result.current.safeUpsertCompletion(1, "Måndag", { logged_tempo: "5:00" }); });
+    await waitFor(() => expect(order).toEqual(["start1"]));
+    act(() => { second = result.current.safeUpsertCompletion(1, "Måndag", { logged_distance_km: 7 }); });
+    await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(2));
+    expect(order).toEqual(["start1"]);
+    release();
+    await act(async () => { await first; await second; });
+    expect(order).toEqual(["start1", "end1", "start2"]);
+    expect(mocks.dequeue).toHaveBeenCalledTimes(1);
+  });
 });

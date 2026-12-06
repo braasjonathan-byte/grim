@@ -8,7 +8,37 @@ interface PendingUpsert {
   data: Record<string, unknown>;
   onConflict: string;
   timestamp: number;
+  /** Antal försök som servern avvisat permanent (4xx/constraint). */
+  rejections?: number;
 }
+
+/** Efter så här många permanenta avvisningar ger vi upp och berättar det för användaren. */
+export const MAX_PERMANENT_REJECTIONS = 3;
+/** Användarvänligt namn per tabell, för meddelandet när en rad ges upp. */
+const TABLE_LABELS: Record<string, string> = {
+  workout_completions: "ett träningspass",
+  meal_logs: "en måltid",
+  water_logs: "vattenloggen",
+};
+export const QUEUE_DROPPED_EVENT = "grim:offline-queue-dropped";
+
+/**
+ * Skiljer ett permanent fel (servern avvisar raden: 4xx, constraint, RLS) från
+ * ett tillfälligt (inget nät, timeout, 5xx, 408/429). Bara permanenta fel räknas.
+ */
+export function isPermanentWriteError(error: { code?: unknown; message?: unknown } | null | undefined, status?: number): boolean {
+  if (!error) return false;
+  if (typeof status === "number" && status > 0) {
+    if (status === 408 || status === 429) return false;
+    if (status >= 400 && status < 500) return true;
+    return false;
+  }
+  const code = String(error.code ?? "");
+  // Postgres: 22xxx (data), 23xxx (constraint), 42501 (RLS/behörighet), PGRST-fel är 4xx.
+  return /^(22|23)\d{3}$/.test(code) || code === "42501" || /^PGRST(1|2)\d{2}$/.test(code);
+}
+
+const queueItemKey = (i: PendingUpsert) => `${i.timestamp}|${i.table}|${JSON.stringify(i.data)}`;
 
 const QUEUE_KEY = "grim_offline_queue";
 /** Queued writes older than this are considered stale and are discarded. */
@@ -209,7 +239,7 @@ export const OFFLINE_FLUSHED_EVENT = "grim:offline-queue-flushed";
 export const NUTRITION_FLUSHED_EVENT = "grim:offline-nutrition-flushed";
 
 let flushing = false;
-async function flushQueue() {
+export async function flushQueue() {
   if (flushing) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   const queue = getQueue();
@@ -226,15 +256,21 @@ async function flushQueueInner(queue: PendingUpsert[]) {
   if (!currentUserId) return;
 
   const now = Date.now();
-  const remaining: PendingUpsert[] = [];
+  // Utfall per köad rad (nyckel → ersättare eller null = ta bort). Rader som inte
+  // finns här (köade under flushen) lämnas orörda, och rader som togs bort under
+  // flushen (t.ex. borttagen måltid) återuppstår aldrig.
+  const outcomes = new Map<string, PendingUpsert | null>();
   let replayedWorkoutRows = 0;
   const replayedTables = new Set<string>();
+  const droppedTables = new Set<string>();
 
   for (const item of queue) {
-    if (!belongsTo(item, currentUserId)) { remaining.push(item); continue; }
+    const key = queueItemKey(item);
+    if (!belongsTo(item, currentUserId)) continue;
     if (!item.timestamp || now - item.timestamp > maxAgeFor(item.table)) {
       // Too old to trust — dropping is safer than overwriting newer data.
       console.warn("[Grim][offline-queue] discarding stale queued write", item.table);
+      outcomes.set(key, null);
       continue;
     }
 
@@ -242,36 +278,52 @@ async function flushQueueInner(queue: PendingUpsert[]) {
     try {
       safe = await isSafeToReplay(item);
     } catch {
-      remaining.push(item);
       continue;
     }
-    if (!safe) continue; // drop: backend already holds equal or better data
+    if (!safe) { outcomes.set(key, null); continue; } // drop: backend already holds equal or better data
 
     try {
-      const { error } = await supabase
+      const { error, status } = await supabase
         .from(item.table as any)
         .upsert(item.data as any, { onConflict: item.onConflict });
-      if (error) {
-        remaining.push(item);
-      } else {
+      if (!error) {
         replayedTables.add(item.table);
         if (item.table === "workout_completions") replayedWorkoutRows++;
+        outcomes.set(key, null);
+      } else if (isPermanentWriteError(error as any, status)) {
+        const rejections = (item.rejections ?? 0) + 1;
+        if (rejections >= MAX_PERMANENT_REJECTIONS) {
+          console.warn("[Grim][offline-queue] giving up on rejected write", item.table, (error as any).code);
+          droppedTables.add(item.table);
+          outcomes.set(key, null);
+        } else {
+          outcomes.set(key, { ...item, rejections });
+        }
       }
+      // Tillfälligt fel: raden ligger kvar oförändrad och provas igen.
     } catch {
-      remaining.push(item);
+      // nätfel: prova igen senare
     }
   }
 
-  // Behåll skrivningar som köades medan flushen pågick (nyare per rad vinner).
-  const added = getQueue().filter((q) => !queue.some((o) => o.timestamp === q.timestamp && o.table === q.table && JSON.stringify(o.data) === JSON.stringify(q.data)));
-  const sameKey = (a: PendingUpsert, r: PendingUpsert) => {
-    if (a.table !== r.table || a.data.user_id !== r.data.user_id) return false;
-    if (a.table === "workout_completions") return a.data.week === r.data.week && a.data.day === r.data.day;
-    if (a.table === "water_logs") return a.data.log_date === r.data.log_date;
-    return false;
-  };
-  const merged = remaining.filter((r) => !added.some((a) => sameKey(a, r)));
-  saveQueue([...merged, ...added]);
+  const merged: PendingUpsert[] = [];
+  for (const cur of getQueue()) {
+    const key = queueItemKey(cur);
+    if (!outcomes.has(key)) { merged.push(cur); continue; }
+    const replacement = outcomes.get(key);
+    if (replacement) merged.push(replacement);
+  }
+  saveQueue(merged);
+
+  if (droppedTables.size > 0) {
+    const what = [...droppedTables].map((t) => TABLE_LABELS[t] ?? "en post").join(", ");
+    try {
+      toast.error(`Servern tog inte emot ${what} som du sparade offline. Posten har tagits bort – logga den igen om den saknas.`, { duration: 10000 });
+      window.dispatchEvent(new CustomEvent(QUEUE_DROPPED_EVENT, { detail: { tables: [...droppedTables] } }));
+    } catch {
+      // non-browser environment
+    }
+  }
 
   // Tell open views that queued rows reached the backend, so they refetch
   // instead of keeping a snapshot that was fetched before the replay landed.

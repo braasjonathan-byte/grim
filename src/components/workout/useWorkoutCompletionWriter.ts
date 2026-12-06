@@ -7,6 +7,14 @@ import { patchOfflineWorkoutCache } from "@/lib/offlineWorkoutCache";
 import { countCheckmarks, detectDestructiveWrite, getKnownCheckmarkCount, rememberCheckmarkCount, logDestructiveWrite } from "@/lib/completionGuard";
 import type { Completion } from "./types";
 
+/**
+ * Skrivningar till samma pass går i kö efter varandra, och bara den senaste
+ * versionen får tömma offlinekön. Annars kunde ett sent svar på en äldre
+ * sparning radera kön som redan höll en nyare version (som sedan föll på nätet).
+ */
+const rowSeq = new Map<string, number>();
+const rowChain = new Map<string, Promise<unknown>>();
+
 interface Options {
   userId: string;
   setCompletions: Dispatch<SetStateAction<Record<string, Completion>>>;
@@ -94,25 +102,38 @@ export function useWorkoutCompletionWriter({ userId, setCompletions, triggerSave
     }
 
     // Queue to localStorage first so data survives if the page is killed before network completes
+    const rowKey = `${userId}:${week}:${day}`;
+    const seq = (rowSeq.get(rowKey) || 0) + 1;
+    rowSeq.set(rowKey, seq);
     queueOfflineUpsert("workout_completions", upsertData as any, "user_id,week,day");
     // Mirror into the offline snapshot so a reload without coverage still shows it
     patchOfflineWorkoutCache(userId, upsertData as any);
 
-    // Offline: lita på kön (synkas när nät finns) i stället för att vänta på ett anrop som timeoutar.
-    const { error } = (typeof navigator !== "undefined" && navigator.onLine === false)
-      ? { error: { message: "offline" } as any }
-      : await supabase.from("workout_completions").upsert(
-          upsertData as any,
-          { onConflict: "user_id,week,day" }
-        );
+    const networkWrite = async () => {
+      // En nyare sparning har redan lagt sin version i kön och skickar den: hoppa över den gamla.
+      if (rowSeq.get(rowKey) !== seq) return;
+      // Offline: lita på kön (synkas när nät finns) i stället för att vänta på ett anrop som timeoutar.
+      const { error } = (typeof navigator !== "undefined" && navigator.onLine === false)
+        ? { error: { message: "offline" } as any }
+        : await supabase.from("workout_completions").upsert(
+            upsertData as any,
+            { onConflict: "user_id,week,day" }
+          );
 
-    // Den delade historikcachen (Hem/Statistik) är inaktuell efter en skrivning.
-    invalidateOwnCompletions();
-    // If network save succeeded, remove the queued fallback so it can never be replayed later
-    if (!error) {
-      rememberCheckmarkCount(userId, week, day, nextCount);
-      dequeueOfflineUpsert("workout_completions", { user_id: userId, week, day });
-    }
+      // Den delade historikcachen (Hem/Statistik) är inaktuell efter en skrivning.
+      invalidateOwnCompletions();
+      if (!error) {
+        rememberCheckmarkCount(userId, week, day, nextCount);
+        // Töm bara kön om ingen nyare version köats under tiden.
+        if (rowSeq.get(rowKey) === seq) {
+          dequeueOfflineUpsert("workout_completions", { user_id: userId, week, day });
+        }
+      }
+    };
+    const previous = rowChain.get(rowKey) ?? Promise.resolve();
+    const current = previous.then(networkWrite, networkWrite);
+    rowChain.set(rowKey, current.catch(() => undefined));
+    await current;
 
     // Notify friends when a workout is marked done (server dedups per user+week+day)
     if (payload.done === true) {
