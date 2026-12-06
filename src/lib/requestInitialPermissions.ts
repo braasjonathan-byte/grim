@@ -3,9 +3,8 @@ import { Capacitor } from "@capacitor/core";
 const STORAGE_KEY = "grim_initial_permissions_requested_v1";
 
 /**
- * Requests all relevant OS permissions up-front on first app launch
- * (camera, photo library, notifications). Runs once per
- * device — tracked via localStorage. Safe to call on every startup.
+ * Kör en gång per enhet vid första start (spåras i localStorage). Native frågar den ingenting
+ * längre: kamera/foton frågas när de behövs, push i sitt eget flöde. På webben frågas notiser.
  *
  * Works for both Capacitor native (APK/iOS) and PWA/web. Each request
  * is wrapped in try/catch so a single failure never blocks the others.
@@ -20,13 +19,8 @@ export async function requestInitialPermissions(): Promise<void> {
   const isNative = Capacitor.isNativePlatform();
 
   if (isNative) {
-    // Camera + photo library
-    try {
-      const { Camera } = await import("@capacitor/camera");
-      await Camera.requestPermissions({ permissions: ["camera", "photos"] });
-    } catch (err) {
-      console.warn("Camera permission request failed:", err);
-    }
+    // Kamera och foton frågas först när de behövs (se pickImage och cameraPermissionExplainer),
+    // med en kort förklaring. Att fråga vid första start utan sammanhang gör att många svarar nej.
 
     // Ingen platsbehörighet: Grim spelar inte in pass med GPS (Health Connect
     // ersätter det).

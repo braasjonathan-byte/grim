@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useWhenVisible } from "@/hooks/useWhenVisible";
 import { COMPOSER_BOTTOM } from "@/hooks/useChatComposerBottom";
 import ChatComposerPortal from "@/components/ChatComposerPortal";
 import { supabase } from "@/integrations/supabase/client";
@@ -84,7 +85,8 @@ const ChatConversation = ({ userId, friend, onBack, onOpenProfile }: ChatConvers
   // Last message I sent that the friend has read → carries the "Sedd" label
   const lastReadMineId = [...messages].reverse().find(m => m.sender_id === userId && m.read)?.id;
 
-  useEffect(() => { void markAsRead(); }, [friend.user_id, messages.length]);
+  // Bara när skärmen är på: annars ser kompisen «Sedd» fast du inte tittat.
+  useWhenVisible(() => { void markAsRead(); }, [friend.user_id, messages.length]);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;

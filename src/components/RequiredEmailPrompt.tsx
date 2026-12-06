@@ -7,10 +7,12 @@ interface RequiredEmailPromptProps {
   userId: string;
   onSaved: (email: string) => void;
   onSignedOut?: () => void;
+  /** «Senare»: dölj skärmen en tid (visas igen om några dagar). */
+  onLater?: () => void;
 }
 
-/** Blocking screen: every signed-in user must have a recovery e-mail saved. */
-const RequiredEmailPrompt = ({ userId, onSaved, onSignedOut }: RequiredEmailPromptProps) => {
+/** Fullskärm som ber om en återställnings-e-post; kan skjutas upp med «Senare». */
+const RequiredEmailPrompt = ({ userId, onSaved, onSignedOut, onLater }: RequiredEmailPromptProps) => {
   const [email, setEmail] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -108,6 +110,15 @@ const RequiredEmailPrompt = ({ userId, onSaved, onSignedOut }: RequiredEmailProm
               className="w-full py-3 bg-primary text-primary-foreground font-bold rounded-lg disabled:opacity-40 hover:opacity-90 transition-opacity">
               {loading ? "Sparar..." : "Spara och fortsätt"}
             </button>
+            {onLater && (
+              <button
+                type="button"
+                onClick={onLater}
+                disabled={loading}
+                className="w-full py-2 text-sm font-semibold text-foreground/80 hover:text-foreground transition-colors">
+                Senare
+              </button>
+            )}
             <button
               type="button"
               onClick={() => { void supabase.auth.signOut().finally(() => onSignedOut?.()); }}

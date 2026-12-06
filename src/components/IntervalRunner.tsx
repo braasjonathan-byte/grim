@@ -4,6 +4,7 @@ import { CapacitorHttp } from "@capacitor/core";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import NumberDraftInput from "@/components/NumberDraftInput";
 import { Label } from "@/components/ui/label";
 import { sanitizePaceInput } from "@/lib/workoutIntervalUtils";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -884,11 +885,11 @@ export const IntervalRunner = ({ open, onClose, exerciseName = "Löpning – Int
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">Antal intervaller</Label>
-                  <Input type="text" inputMode="decimal" min={1} max={30} value={numIntervals} onChange={(e) => setNumIntervals(Math.max(1, Math.min(30, parseInt(e.target.value) || 1)))} />
+                  <NumberDraftInput value={numIntervals} onValue={setNumIntervals} min={1} max={30} />
                 </div>
                 <div>
                   <Label className="text-xs">{UNIT_LABELS[unit]} / intervall</Label>
-                  <Input type="text" min={1} step={unit === "distance_km" ? 0.1 : 1} value={unitValue} onChange={(e) => setUnitValue(Math.max(1, parseNum(e.target.value) || 1))} />
+                  <NumberDraftInput value={unitValue} onValue={setUnitValue} min={1} integer={unit !== "distance_km"} />
                 </div>
                 {(unit === "distance_km" || unit === "distance_m") && (
                   <div>
@@ -905,15 +906,15 @@ export const IntervalRunner = ({ open, onClose, exerciseName = "Löpning – Int
                 )}
                 <div>
                   <Label className="text-xs">Vila (sek)</Label>
-                  <Input type="text" inputMode="decimal" min={0} step={5} value={restSec} onChange={(e) => { const n = Math.max(0, parseInt(e.target.value) || 0); if (e.target.value !== String(n)) e.target.value = String(n); setRestSec(n); }} />
+                  <NumberDraftInput value={restSec} onValue={setRestSec} min={0} />
                 </div>
                 <div>
                   <Label className="text-xs">Uppvärmning (min)</Label>
-                  <Input type="text" min={0} value={warmupMin} onChange={(e) => { const n = Math.max(0, parseInt(e.target.value) || 0); if (e.target.value !== String(n)) e.target.value = String(n); setWarmupMin(n); }} />
+                  <NumberDraftInput value={warmupMin} onValue={setWarmupMin} min={0} integer={false} />
                 </div>
                 <div>
                   <Label className="text-xs">Nedvarvning (min)</Label>
-                  <Input type="text" inputMode="decimal" min={0} value={cooldownMin} onChange={(e) => { const n = Math.max(0, parseInt(e.target.value) || 0); if (e.target.value !== String(n)) e.target.value = String(n); setCooldownMin(n); }} />
+                  <NumberDraftInput value={cooldownMin} onValue={setCooldownMin} min={0} integer={false} />
                 </div>
               </div>
 
@@ -945,11 +946,11 @@ export const IntervalRunner = ({ open, onClose, exerciseName = "Löpning – Int
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">Vila (sek)</Label>
-                  <Input type="text" inputMode="decimal" min={0} step={5} value={restSec} onChange={(e) => { const n = Math.max(0, parseInt(e.target.value) || 0); if (e.target.value !== String(n)) e.target.value = String(n); setRestSec(n); }} />
+                  <NumberDraftInput value={restSec} onValue={setRestSec} min={0} />
                 </div>
                 <div>
                   <Label className="text-xs">Uppvärmning (min)</Label>
-                  <Input type="text" min={0} value={warmupMin} onChange={(e) => { const n = Math.max(0, parseInt(e.target.value) || 0); if (e.target.value !== String(n)) e.target.value = String(n); setWarmupMin(n); }} />
+                  <NumberDraftInput value={warmupMin} onValue={setWarmupMin} min={0} integer={false} />
                 </div>
               </div>
             </div>

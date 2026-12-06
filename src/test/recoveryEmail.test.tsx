@@ -151,6 +151,34 @@ describe("useRecoveryEmailGate", () => {
   });
 });
 
+describe("Senare (snooze)", () => {
+  it("«Senare» stänger skärmen och den kommer inte tillbaka vid nästa start förrän efter 3 dagar", async () => {
+    localStorage.clear();
+    const first = renderHook(() => useRecoveryEmailGate("u1"));
+    await waitFor(() => expect(first.result.current.open).toBe(true));
+    act(() => first.result.current.snooze());
+    expect(first.result.current.open).toBe(false);
+    first.unmount();
+
+    const second = renderHook(() => useRecoveryEmailGate("u1"));
+    await waitFor(() => expect(second.result.current.status).toBe("missing"));
+    expect(second.result.current.open).toBe(false);
+    second.unmount();
+
+    localStorage.setItem("grim_recovery_email_snooze_until:u1", String(Date.now() - 1000));
+    const third = renderHook(() => useRecoveryEmailGate("u1"));
+    await waitFor(() => expect(third.result.current.open).toBe(true));
+  });
+  it("knappen «Senare» visas bara när onLater finns och anropar den", () => {
+    const later = vi.fn();
+    const { rerender } = render(<RequiredEmailPrompt userId="u1" onSaved={() => {}} />);
+    expect(screen.queryByText("Senare")).toBeNull();
+    rerender(<RequiredEmailPrompt userId="u1" onSaved={() => {}} onLater={later} />);
+    fireEvent.click(screen.getByText("Senare"));
+    expect(later).toHaveBeenCalled();
+  });
+});
+
 describe("RequiredEmailPrompt", () => {
   it("explains why, has no close button, validates the retype and saves", async () => {
     const onSaved = vi.fn();

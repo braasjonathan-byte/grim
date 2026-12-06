@@ -1190,7 +1190,8 @@ const Index = () => {
       {showRequiredEmail && user &&
       <RequiredEmailPrompt
         userId={user.id}
-        onSaved={() => recoveryEmailGate.markSaved()} />
+        onSaved={() => recoveryEmailGate.markSaved()}
+        onLater={() => recoveryEmailGate.snooze()} />
       }
 
       {/* AI Chat Button - temporarily disabled */}

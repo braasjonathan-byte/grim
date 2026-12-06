@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { explainCameraBeforeFirstUse } from "@/lib/cameraPermissionExplainer";
 
 export type PickedImage = {
   blob: Blob;
@@ -24,6 +25,8 @@ export async function pickImage(opts?: {
 
   if (Capacitor.isNativePlatform()) {
     try {
+      // Förklara kameran första gången den behövs (galleriet kräver ingen kamerabehörighet).
+      if (source !== "gallery" && !(await explainCameraBeforeFirstUse())) return null;
       const { Camera, CameraResultType, CameraSource } = await import("@capacitor/camera");
       const nativeSource =
         source === "camera"

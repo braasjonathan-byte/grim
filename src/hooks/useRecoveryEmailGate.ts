@@ -2,6 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchRecoveryEmailStatus, type RecoveryEmailStatus } from "@/lib/recoveryEmail";
 
+const SNOOZE_DAYS = 3;
+const snoozeKey = (uid: string) => `grim_recovery_email_snooze_until:${uid}`;
+export function isRecoveryEmailSnoozed(uid: string, now = Date.now()): boolean {
+  try { return Number(localStorage.getItem(snoozeKey(uid)) || 0) > now; } catch { return false; }
+}
+export function snoozeRecoveryEmail(uid: string, now = Date.now()) {
+  try { localStorage.setItem(snoozeKey(uid), String(now + SNOOZE_DAYS * 24 * 60 * 60 * 1000)); } catch { /* full */ }
+}
+
 /**
  * Decides whether the blocking "Lägg till din e-post" screen should show.
  *
@@ -13,6 +22,7 @@ import { fetchRecoveryEmailStatus, type RecoveryEmailStatus } from "@/lib/recove
  *   waits until the next time the app is brought to the foreground, so a user
  *   who started a session offline (e.g. mid-workout at the gym) isn't
  *   interrupted while actively using the app.
+ * - «Senare» (`snooze`) hides the screen for 3 days on this device; it returns after that.
  */
 export function useRecoveryEmailGate(userId: string | null | undefined) {
   const [open, setOpen] = useState(false);
@@ -31,6 +41,7 @@ export function useRecoveryEmailGate(userId: string | null | undefined) {
       pendingRef.current = false;
       setOpen(false);
     } else if (result === "missing") {
+      if (isRecoveryEmailSnoozed(uid)) { pendingRef.current = false; return; }
       if (atBoot) setOpen(true);
       else pendingRef.current = true;
     }
@@ -55,7 +66,7 @@ export function useRecoveryEmailGate(userId: string | null | undefined) {
       if (document.visibilityState !== "visible") return;
       if (pendingRef.current) {
         pendingRef.current = false;
-        setOpen(true);
+        if (!isRecoveryEmailSnoozed(uid)) setOpen(true);
         return;
       }
       recheckIfUnknown();
@@ -75,5 +86,11 @@ export function useRecoveryEmailGate(userId: string | null | undefined) {
     setOpen(false);
   }, []);
 
-  return { open, status, markSaved };
+  const snooze = useCallback(() => {
+    if (userId) snoozeRecoveryEmail(userId);
+    pendingRef.current = false;
+    setOpen(false);
+  }, [userId]);
+
+  return { open, status, markSaved, snooze };
 }
