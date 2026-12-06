@@ -7,9 +7,9 @@ import { hapticLight } from "@/lib/haptics";
 import { loadWorkoutBurned } from "@/lib/workoutBurned";
 import { loadStoredHealthDays } from "@/lib/healthSync";
 import { firstClick, exclusive } from "@/lib/clickGuard";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { insertMealLogs, deleteMealLogs, withPendingMealLogs } from "@/lib/offlineNutrition";
+import { insertMealLogs, deleteMealLogs, withPendingMealLogs, updateMealLog, renamePendingMealType, isNetworkError } from "@/lib/offlineNutrition";
 import { NUTRITION_FLUSHED_EVENT } from "@/hooks/useOfflineSync";
 import { ChevronLeft, ChevronRight, Plus, Target, Trash2, Pencil, GripVertical, ChefHat, Bookmark, MoreHorizontal, CopyPlus, Zap, BookmarkPlus, ArrowRightLeft, Copy, Sparkles, Flame, TrendingUp, Camera } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -224,6 +224,18 @@ function SortableMeal({ meal, isCustom, logs, mealKcal, onAdd, onScan, onRename,
   );
 }
 
+const slotsStorageKey = (uid: string) => `grim_meal_slots_v1:${uid}`;
+function readLocalSlots(uid: string): string[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(slotsStorageKey(uid)) || "null");
+    return Array.isArray(v) && v.length && v.every((x) => typeof x === "string") ? v : null;
+  } catch { return null; }
+}
+function writeLocalSlots(uid: string, slots: string[]) {
+  try { localStorage.setItem(slotsStorageKey(uid), JSON.stringify(slots)); } catch { /* full */ }
+}
+const sameSlots = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
 export default function NutritionView({ userId, isHonorary: isHonoraryProp = false }: Props) {
   const appSettings = useAppSettings();
   const isHonorary = isHonoraryProp || appSettings.ai_food_for_all;
@@ -313,19 +325,18 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
 
   async function moveLog(meal: string) {
     if (!editingLog || meal === editingLog.meal_type) return;
-    const prev = editingLog.meal_type, id = editingLog.id;
-    const { error } = await supabase.from("meal_logs").update({ meal_type: meal }).eq("id", id);
+    const prev = editingLog.meal_type, row = editingLog;
+    const { error } = await updateMealLog(row as any, { meal_type: meal });
     if (error) { toast({ title: "Fel", description: friendlyError(error), variant: "destructive" }); return; }
     setEditingLog(null);
     load();
-    showUndoToast(`Flyttad till ${meal}`, async () => { await supabase.from("meal_logs").update({ meal_type: prev }).eq("id", id); load(); });
+    showUndoToast(`Flyttad till ${meal}`, async () => { await updateMealLog({ ...row, meal_type: meal } as any, { meal_type: prev }); load(); });
   }
 
   async function copyLogTo(dayOffset: number) {
     if (!editingLog) return;
-    const { data: rows } = await supabase.from("meal_logs").select("*").eq("id", editingLog.id);
-    const row: any = rows?.[0];
-    if (!row) return;
+    // Använd raden som visas (den kan ligga i offlinekön och finns då inte på servern).
+    const row: any = logs.find((l) => l.id === editingLog.id) ?? editingLog;
     const d = dayOffset === 0 ? new Date() : new Date(date);
     if (dayOffset !== 0) d.setDate(d.getDate() + dayOffset);
     const { id, created_at, ...rest } = row;
@@ -355,7 +366,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     const newAmt = parseDecimal(editAmount);
     const oldAmt = Number(editingLog.amount) || 1;
     const f = newAmt / oldAmt;
-    const { error } = await supabase.from("meal_logs").update({
+    const { error } = await updateMealLog(editingLog as any, {
       amount: newAmt,
       kcal: Number(editingLog.kcal) * f,
       protein_g: Number(editingLog.protein_g) * f,
@@ -364,7 +375,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       fiber_g: Number(editingLog.fiber_g || 0) * f,
       ...scaleMicros(pickMicros(editingLog), f),
       sugar_g: (editingLog as any).sugar_g != null ? Number((editingLog as any).sugar_g) * f : null,
-    } as any).eq("id", editingLog.id);
+    } as any);
     if (error) { toast({ title: "Fel", description: friendlyError(error), variant: "destructive" }); return; }
     setEditingLog(null);
     load();
@@ -386,7 +397,13 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
 
   const dateKey = toLocalDateKey(date);
 
+  // Bara det senaste svaret får påverka vyn (snabbt dagbyte får inte visa fel dags måltider).
+  const loadSeq = useRef(0);
+  // Finns det en rad i nutrition_goals? Måltidsplatser skapar inte en sådan rad på egen hand.
+  const goalsRowExists = useRef(false);
+
   async function load() {
+    const seq = ++loadSeq.current;
     setLoadError(false);
     const y = new Date(date); y.setDate(y.getDate() - 1);
     try {
@@ -395,6 +412,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       supabase.from("nutrition_goals").select("*").eq("user_id", userId).maybeSingle(),
       supabase.from("meal_logs").select("*").eq("user_id", userId).eq("log_date", toLocalDateKey(y)).order("created_at"),
     ]);
+    if (seq !== loadSeq.current) return;
     if (logsR.error || goalsR.error || yR.error) {
       // Utan nät: visa åtminstone det som loggats offline och väntar i kön.
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -406,12 +424,26 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     }
     setLogs(withPendingMealLogs((logsR.data as MealLog[]) || [], userId, dateKey));
     setYesterdayLogs(yR.data || []);
+    goalsRowExists.current = !!goalsR.data;
+    {
+      const local = readLocalSlots(userId);
+      const cloud = ((goalsR.data as any)?.meal_slots as string[] | null) ?? null;
+      const cloudIsDefault = !cloud || !cloud.length || sameSlots(cloud, DEFAULT_SLOTS);
+      if (goalsR.data && local && !sameSlots(local, DEFAULT_SLOTS) && cloudIsDefault) {
+        // Egna måltider sparade lokalt innan målraden fanns: för över dem till molnet.
+        setSlots(local);
+        void supabase.from("nutrition_goals").update({ meal_slots: local } as any).eq("user_id", userId);
+      } else if (cloud && cloud.length) {
+        setSlots(cloud);
+        writeLocalSlots(userId, cloud);
+      } else if (local && local.length) {
+        setSlots(local);
+      }
+    }
     if (goalsR.data) {
       setTargets({ kcal: goalsR.data.daily_kcal, protein_g: goalsR.data.protein_g, fat_g: goalsR.data.fat_g, carbs_g: goalsR.data.carbs_g, fiber_g: goalsR.data.fiber_g ?? null });
       setMicroTargets(pickMicros(goalsR.data));
       setWaterGoal(goalsR.data.water_goal_ml ?? 2000);
-      const ms = (goalsR.data as any).meal_slots as string[] | null;
-      if (ms && ms.length) setSlots(ms);
       // Molnet styr adaptiv-växeln (följer med mellan enheter); localStorage är offline-fallback.
       const cloudAdaptive = (goalsR.data as any).adaptive_tdee_enabled;
       if (typeof cloudAdaptive === "boolean") { writeAdaptiveEnabled(cloudAdaptive); setAdaptiveOn(cloudAdaptive); }
@@ -538,11 +570,12 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
 
   async function persistSlots(next: string[]) {
     setSlots(next);
-    const { error } = await supabase.from("nutrition_goals").upsert(
-      { user_id: userId, meal_slots: next } as any,
-      { onConflict: "user_id" }
-    );
-    if (error) toast({ title: "Kunde inte spara måltider", description: friendlyError(error), variant: "destructive" });
+    writeLocalSlots(userId, next);
+    // Utan målrad sparas måltiderna bara lokalt: en upsert skulle skapa en rad med
+    // standardmål och dölja att målen är standardvärden.
+    if (!goalsRowExists.current) return;
+    const { error } = await supabase.from("nutrition_goals").update({ meal_slots: next } as any).eq("user_id", userId);
+    if (error && !isNetworkError(error)) toast({ title: "Kunde inte spara måltider", description: friendlyError(error), variant: "destructive" });
   }
 
   function handleAddMeal(name: string) {
@@ -550,35 +583,45 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     persistSlots([...slots, name]);
   }
 
-  function handleRename(idx: number, name: string) {
+  async function handleRename(idx: number, name: string) {
     const current = slots[idx];
     if (name === current) return;
+    // Posterna byter namn först; misslyckas det behåller vi det gamla namnet så att inget blir föräldralöst.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      toast({ title: "Kräver nätanslutning", description: "Anslut till nätet för att byta namn på en måltid.", variant: "destructive" });
+      return;
+    }
+    const { error } = await supabase.from("meal_logs").update({ meal_type: name }).eq("user_id", userId).eq("meal_type", current);
+    if (error) {
+      toast({ title: "Kunde inte byta namn", description: friendlyError(error), variant: "destructive" });
+      return;
+    }
+    renamePendingMealType(userId, current, name);
     const next = [...slots];
     next[idx] = name;
-    persistSlots(next);
-    supabase.from("meal_logs").update({ meal_type: name }).eq("user_id", userId).eq("meal_type", current).then(() => load());
+    await persistSlots(next);
+    load();
   }
 
   async function deleteSlot(idx: number) {
     const name = slots[idx];
-    const hasLogs = logs.some((l) => l.meal_type === name);
-    if (hasLogs && !window.confirm(`Ta bort "${name}"? Alla loggade livsmedel under denna måltid tas också bort.`)) return;
+    const dayRows = logs.filter((l) => l.meal_type === name);
+    const hasLogs = dayRows.length > 0;
+    if (hasLogs && !window.confirm(`Ta bort "${name}"? Alla livsmedel du loggat under denna måltid ${isToday ? "idag" : "den här dagen"} tas också bort. Andra dagar påverkas inte.`)) return;
     if (!hasLogs && !window.confirm(`Ta bort "${name}"?`)) return;
     const prevSlots = slots;
-    let removedRows: any[] = [];
-    if (hasLogs) {
-      const { data } = await supabase.from("meal_logs").select("*").eq("user_id", userId).eq("meal_type", name);
-      removedRows = data || [];
-    }
+    // Bara den visade dagens poster tas bort (inte samma måltid på andra dagar), inklusive poster i offlinekön.
+    const removedRows: any[] = dayRows.map((r) => ({ ...r }));
     persistSlots(slots.filter((_, i) => i !== idx));
     if (hasLogs) {
-      await supabase.from("meal_logs").delete().eq("user_id", userId).eq("meal_type", name);
+      const { error } = await deleteMealLogs(removedRows.map((r) => r.id));
+      if (error) { toast({ title: "Kunde inte ta bort posterna", description: friendlyError(error), variant: "destructive" }); }
       load();
     }
     showUndoToast(`Måltiden "${name}" borttagen`, async () => {
       persistSlots(prevSlots);
       if (removedRows.length > 0) {
-        await supabase.from("meal_logs").insert(removedRows);
+        await insertMealLogs(removedRows);
         load();
       }
     });

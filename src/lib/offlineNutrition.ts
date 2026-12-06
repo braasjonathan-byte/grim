@@ -92,11 +92,50 @@ export function pendingMealLogs(userId: string, dateKey: string): Row[] {
   return getPendingRows("meal_logs").filter((r) => r.user_id === userId && r.log_date === dateKey);
 }
 
-/** Merge server rows with still-queued rows (server wins on the same id). */
+/**
+ * Merge server rows with still-queued rows. Ett köat skrivande är nyare än serverns
+ * rad med samma id (t.ex. en redigering gjord offline), så den köade versionen vinner.
+ */
 export function withPendingMealLogs<T extends { id: string }>(serverRows: T[], userId: string, dateKey: string): T[] {
-  const ids = new Set(serverRows.map((r) => r.id));
-  const extra = pendingMealLogs(userId, dateKey).filter((r) => !ids.has(r.id as string)) as unknown as T[];
-  return extra.length ? [...serverRows, ...extra] : serverRows;
+  const pending = pendingMealLogs(userId, dateKey) as unknown as T[];
+  if (!pending.length) return serverRows;
+  const pendingById = new Map(pending.map((r) => [r.id, r]));
+  const merged = serverRows.map((r) => (pendingById.has(r.id) ? { ...r, ...pendingById.get(r.id)! } : r));
+  const serverIds = new Set(serverRows.map((r) => r.id));
+  return [...merged, ...pending.filter((r) => !serverIds.has(r.id))];
+}
+
+/**
+ * Ändra en måltidspost (mängd, måltid …). Fungerar även för poster som ännu bara ligger i
+ * offlinekön och när nätet saknas: då köas hela raden med ändringen och spelas upp senare.
+ * `row` är hela raden som visas i appen.
+ */
+export async function updateMealLog(row: Row & { id: string }, patch: Row): Promise<{ queued: boolean; error: { message: string } | null }> {
+  const merged = { ...row, ...patch };
+  const queue = () => {
+    if (!queueOfflineUpsert("meal_logs", merged, "id")) return { queued: false, error: { message: "Lagringen är full" } };
+    notifyQueued();
+    return { queued: true, error: null };
+  };
+  // Posten finns bara i kön: uppdatera den där (en update mot servern skulle träffa 0 rader utan fel).
+  if (getPendingRows("meal_logs").some((r) => r.id === row.id)) return queue();
+  if (isOffline()) return queue();
+  try {
+    const { error } = await supabase.from("meal_logs").update(patch as never).eq("id", row.id);
+    if (!error) return { queued: false, error: null };
+    if (isNetworkError(error)) return queue();
+    return { queued: false, error: { message: error.message } };
+  } catch (e) {
+    if (isNetworkError(e)) return queue();
+    return { queued: false, error: { message: e instanceof Error ? e.message : String(e) } };
+  }
+}
+
+/** Byt måltidsnamn på poster som väntar i offlinekön (när en måltid döps om). */
+export function renamePendingMealType(userId: string, from: string, to: string): void {
+  for (const r of getPendingRows("meal_logs")) {
+    if (r.user_id === userId && r.meal_type === from) queueOfflineUpsert("meal_logs", { ...r, meal_type: to }, "id");
+  }
 }
 
 /** Save the day's water amount; queued when offline. */

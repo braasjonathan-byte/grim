@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   upsert: vi.fn(),
   del: vi.fn(),
+  update: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }));
@@ -15,12 +16,13 @@ vi.mock("@/integrations/supabase/client", () => ({
       insert: mocks.insert,
       upsert: mocks.upsert,
       delete: () => ({ in: mocks.del }),
+      update: () => ({ eq: mocks.update }),
     }),
     auth: { getSession: async () => ({ data: { session: null } }) },
   },
 }));
 
-import { insertMealLogs, deleteMealLogs, saveWater, pendingWater, withPendingMealLogs, isNetworkError } from "@/lib/offlineNutrition";
+import { insertMealLogs, deleteMealLogs, saveWater, pendingWater, withPendingMealLogs, isNetworkError, updateMealLog, renamePendingMealType } from "@/lib/offlineNutrition";
 import { getPendingRows, queueOfflineUpsert } from "@/hooks/useOfflineSync";
 
 const setOnline = (v: boolean) => Object.defineProperty(navigator, "onLine", { value: v, configurable: true });
@@ -94,5 +96,48 @@ describe("Kost och vatten offline", () => {
     expect(ok).toBe(false);
     expect(mocks.toastError).toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("Ändra måltidsposter offline", () => {
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); setOnline(true); });
+  afterEach(() => setOnline(true));
+  const base = { id: "11111111-1111-4111-8111-111111111111", user_id: "u1", log_date: "2026-12-06", meal_type: "Lunch", item_name: "Ägg", amount: 100, unit: "g", kcal: 140 };
+
+  it("uppdaterar en post som bara finns i kön i stället för att anropa servern", async () => {
+    setOnline(false);
+    await insertMealLogs({ ...base });
+    const r = await updateMealLog({ ...base }, { amount: 200, kcal: 280 });
+    expect(r.error).toBeNull();
+    const pending = getPendingRows("meal_logs");
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ id: base.id, amount: 200, kcal: 280 });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("köar hela raden med ändringen vid nätfel och låter den köade versionen synas", async () => {
+    mocks.update.mockResolvedValueOnce({ error: { message: "TypeError: Failed to fetch" } });
+    const r = await updateMealLog({ ...base }, { meal_type: "Middag" });
+    expect(r.queued).toBe(true);
+    const shown = withPendingMealLogs([{ ...base }], "u1", "2026-12-06");
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ meal_type: "Middag" });
+  });
+
+  it("uppdaterar direkt på servern när det går, och rapporterar riktiga fel", async () => {
+    mocks.update.mockResolvedValueOnce({ error: null });
+    expect((await updateMealLog({ ...base }, { amount: 150 })).queued).toBe(false);
+    expect(getPendingRows("meal_logs")).toHaveLength(0);
+    mocks.update.mockResolvedValueOnce({ error: { message: "new row violates row-level security policy" } });
+    const bad = await updateMealLog({ ...base }, { amount: 150 });
+    expect(bad.error).not.toBeNull();
+    expect(getPendingRows("meal_logs")).toHaveLength(0);
+  });
+
+  it("byter namn på köade poster när en måltid döps om", async () => {
+    setOnline(false);
+    await insertMealLogs({ ...base });
+    renamePendingMealType("u1", "Lunch", "Fika");
+    expect(getPendingRows("meal_logs")[0]).toMatchObject({ meal_type: "Fika" });
   });
 });
