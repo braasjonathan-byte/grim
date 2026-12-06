@@ -304,14 +304,6 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
     return () => { cancelled = true; };
   }, [userId, active, refreshVersion]);
 
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    loadUntrainedRegions(userId)
-      .then((regions) => { untrainedCache.set(userId, regions); if (!cancelled) setUntrainedRegions(regions); })
-      .catch(() => { if (!cancelled) setUntrainedRegions([]); });
-    return () => { cancelled = true; };
-  }, [userId, active, refreshVersion]);
 
 
 
@@ -475,6 +467,18 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
     return null;
   }, [plans, planStartDate]);
 
+  // Räknas på passets datum (inte när raden senast sparades), så att ett redigerat gammalt pass inte räknas som tränat idag.
+  const planStartKey = planStartMonday ? planStartMonday.getTime() : null;
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    loadUntrainedRegions(userId, 7, planStartMonday)
+      .then((regions) => { untrainedCache.set(userId, regions); if (!cancelled) setUntrainedRegions(regions); })
+      .catch(() => { if (!cancelled) setUntrainedRegions([]); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, active, refreshVersion, planStartKey]);
+
   const streak = useMemo(() => {
     const dateSet = new Set<string>(archivedDates);
     for (const c of completions) {
@@ -494,6 +498,8 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
     [untrainedRegions],
   );
   const showSuggestion = !hasScheduledToday && !todayDone && !!suggestion;
+  // Nya användare utan genomfört pass ska inte få veta att musklerna «har vilat i 7 dagar».
+  const hasTrainingHistory = completions.some((c) => c.done) || archivedDates.length > 0;
 
   const openPickerForGroup = (muscleGroup: string | null) => {
     onNavigate("workout");
@@ -800,10 +806,19 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
           <div className="flex items-start gap-2">
             <Lightbulb className="w-4 h-4 text-primary mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold">Förslag: {suggestion.title}</p>
-              <p className="text-xs text-muted-foreground">
-                {suggestion.labels.join(", ")} har vilat i 7 dagar. Ett pass med fokus på {suggestion.title.toLowerCase()} balanserar veckan.
-              </p>
+              {hasTrainingHistory ? (
+                <>
+                  <p className="text-sm font-semibold">Förslag: {suggestion.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {suggestion.labels.join(", ")} har vilat i 7 dagar. Ett pass med fokus på {suggestion.title.toLowerCase()} balanserar veckan.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold">Vill du träna något särskilt idag?</p>
+                  <p className="text-xs text-muted-foreground">Välj en muskelgrupp så lägger vi upp ett pass.</p>
+                </>
+              )}
             </div>
           </div>
           <div className={`grid gap-2 ${suggestion.groups.length >= 3 ? "grid-cols-3" : suggestion.groups.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>

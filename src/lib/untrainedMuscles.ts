@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { completionTrainingDate } from "@/lib/streak";
+import { toLocalDateKey } from "@/lib/dateUtils";
 import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { exerciseLibrary } from "@/data/exerciseLibrary";
 import { exerciseAllRegions, labelsToRegions, lookupExerciseRegions } from "@/data/exerciseMuscleMap";
@@ -82,11 +84,12 @@ function findPartialMatch(name: string, map: Record<string, string[]>): string[]
 }
 
 /** Regions trained during the last `days` days, based on completed workouts. */
-export async function loadTrainedRegions(userId: string, days = 7): Promise<Set<string>> {
+export async function loadTrainedRegions(userId: string, days = 7, planStartMonday: Date | null = null): Promise<Set<string>> {
   const since = new Date();
   since.setDate(since.getDate() - days);
+  const sinceKey = toLocalDateKey(since);
   const [{ data: completions }, { data: plans }, { data: customExercises }] = await Promise.all([
-    fetchOwnCompletions(userId).then((r) => ({ ...r, data: r.data ? r.data.filter((c) => c.done && new Date(c.updated_at).getTime() >= since.getTime()) : r.data })),
+    fetchOwnCompletions(userId).then((r) => ({ ...r, data: r.data ? r.data.filter((c) => c.done && (completionTrainingDate(c, planStartMonday) ?? "") >= sinceKey) : r.data })),
     supabase.from("workout_plans").select("week, day, details").eq("user_id", userId),
     supabase.from("custom_exercises").select("name, muscle_group, submuscles, secondary_muscles"),
   ]);
@@ -132,8 +135,8 @@ export async function loadTrainedRegions(userId: string, days = 7): Promise<Set<
 }
 
 /** Untrained regions (last `days` days), ordered as in REGION_LABELS. */
-export async function loadUntrainedRegions(userId: string, days = 7): Promise<string[]> {
-  const trained = await loadTrainedRegions(userId, days);
+export async function loadUntrainedRegions(userId: string, days = 7, planStartMonday: Date | null = null): Promise<string[]> {
+  const trained = await loadTrainedRegions(userId, days, planStartMonday);
   return Object.keys(REGION_LABELS).filter(r => !trained.has(r));
 }
 

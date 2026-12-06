@@ -12,6 +12,7 @@ import HeartRateWidget from "@/components/HeartRateWidget";
 import { startWakeLockManager } from "@/lib/wakeLock";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import ConnectionNotice from "@/components/ConnectionNotice";
+import ToStart from "@/components/ToStart";
 
 // Synlig laddning i stället för null: en tom Suspense-fallback gav en helt
 // tom skärm (bara temabakgrunden) medan/om sidchunken inte laddade.
@@ -46,6 +47,9 @@ const App = () => (
           <BrowserRouter>
             <Routes>
               <Route path="/" element={<Suspense fallback={<RouteFallback />}><Index /></Suspense>} />
+              <Route path="/auth" element={<ToStart />} />
+              <Route path="/login" element={<ToStart />} />
+              <Route path="/reset-password" element={<ToStart />} />
               <Route path="/index" element={<Suspense fallback={<RouteFallback />}><Index /></Suspense>} />
               <Route path="/install" element={<Suspense fallback={<RouteFallback />}><Install /></Suspense>} />
               <Route path="/privacy" element={<Suspense fallback={<RouteFallback />}><Privacy /></Suspense>} />

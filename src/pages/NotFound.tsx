@@ -19,9 +19,9 @@ const NotFound = () => {
       </Helmet>
       <div className="text-center">
         <h1 className="mb-4 text-4xl font-bold">404 – Sidan hittades inte</h1>
-        <p className="mb-4 text-xl text-muted-foreground">Oops! Page not found</p>
+        <p className="mb-4 text-xl text-muted-foreground">Den här sidan finns inte, eller så har den flyttats.</p>
         <a href="/" className="text-primary underline hover:text-primary/90">
-          Return to Home
+          Till startsidan
         </a>
       </div>
     </div>
