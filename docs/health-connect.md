@@ -138,3 +138,23 @@ system-insets och `verify-android-plugins`. Tidigare gjordes detta bara i CI,
 så lokala AAB:er kunde sakna aliaset – då känner Health Connect inte igen Grim,
 behörighetsrutan stängs direkt och Grims inställningssida studsar.
 Kör: `npm i && npm run android:prepare`, sedan Clean + Build i Android Studio.
+
+## Passimport (GRIM_WORKOUT_IMPORT_V2)
+
+Hur ett Health Connect-pass (t.ex. Tacx inomhuscykling) blir ett Grim-pass, och vad som tidigare tappades.
+
+**Native (`GrimWorkoutImport.kt`, `GrimWorkoutSeries.kt`, `GrimWorkoutDistance.kt`, patch: `scripts/patch-health-workout-import.cjs`)**
+
+- Pass läses med `pageToken` och med `Instant` (inte `LocalDateTime`).
+- Titel, anteckningar, segment, varv, aktivitetskod, enhetsnamn, höjdmeter (`ElevationGainedRecord`).
+- Kalorier ur riktiga `ActiveCaloriesBurnedRecord`/`TotalCaloriesBurnedRecord`, proportionerade efter överlapp med passet; ett pass som inte har några kaloriposter får inga kalorier. Aggregatet `TOTAL_CALORIES_BURNED` används inte: Health Connect härleder det som aktiva kalorier plus basalförbränning för luckor.
+- Puls begränsas till passets tidsintervall (dygnsposter från klockan läckte annars in i snitt/max), dubbletter på samma tidpunkt räknas en gång och rätt källa väljs (passets egen app om den har minst hälften så många samplingar som den bästa, annars den bästa).
+- Fart, effekt och kadens (watt/rpm) läses per källa, begränsas till passet och sammanfattas (`grimSeries.summary`).
+- Steg räknas bara från passets egen app, utom för gång/löpning/vandring/trappor (telefonens steg under en cykeltur är brus).
+- Distans: om ingen rå post överlappar frågas Health Connect efter ett aggregat över passet.
+
+**Behörigheter**: `READ_SPEED`, `READ_POWER`, `READ_CYCLING_PEDALING_CADENCE`, `READ_ELEVATION_GAINED` (hälsobehörigheter, aldrig plats). Finns i manifestet, i `PERMISSION_GROUPS.workoutDetails` (Behörigheter-skärmen) och frågas med `requestMissingHealthPermissions()`: `requestHealthPermissions()` återvänder direkt när grunddatan redan är beviljad, så befintliga användare fick annars aldrig frågan. Play Console → Health Connect-deklarationen måste lista datatyperna Speed, Power, Cycling pedaling cadence och Elevation gained.
+
+**JS (`healthWorkoutData.ts`, `healthSync.ts`)**: råpass från olika appar som överlappar (≥ 50 %, cykel = cykel/spinning) slås ihop i stället för att det ena kastas (Tacx: fart/watt/kadens, klocka: puls/kalorier). Basen väljs på starttid och id, inte på datamängd, så passets nyckel aldrig byter identitet när mer data synkas. Äldre APK:er kan inte ge ny data, men puls klipps ändå och steg för cykling tas bort.
+
+**Sparande och komplettering**: `__hc_meta__` har nu kalorier, aktiva kalorier, watt, kadens, fart, höjdmeter, titel, anteckningar m.m. och visas i passdetaljen. Ett pass kan importeras innan appen/klockan hunnit synka allt, så `missingHealthExtrasPatch` kompletterar redan importerade rader vid nästa läsning (puls, kalorier, distans, `logged_distance_km`/`logged_pulse`), med `updated_at`-skydd och utan att skriva över redigerade värden.

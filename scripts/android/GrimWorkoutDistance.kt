@@ -3,6 +3,7 @@ package com.fit_up.health.capacitor
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 
@@ -63,9 +64,21 @@ object GrimWorkoutDistance {
 
         val own = perOrigin[ownOrigin]
         val best = perOrigin.entries.maxByOrNull { it.value }
-        val meters = if (own != null && own > 0) own else best?.value
-        val used = if (own != null && own > 0) ownOrigin else best?.key
-        val diag = if (perOrigin.isEmpty()) {
+        var meters = if (own != null && own > 0) own else best?.value
+        var used = if (own != null && own > 0) ownOrigin else best?.key
+        // GRIM_WORKOUT_IMPORT_V2: no raw record overlapped (e.g. the app wrote the distance with a
+        // different time base): let Health Connect aggregate over the session (it dedupes by app priority).
+        var aggregated = false
+        if (meters == null) {
+            try {
+                val agg = client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL), range, emptySet()))
+                val m = agg[DistanceRecord.DISTANCE_TOTAL]?.inMeters
+                if (m != null && m.isFinite() && m > 0) { meters = m; used = "aggregate"; aggregated = true }
+            } catch (_: Exception) { /* leave distance out */ }
+        }
+        val diag = if (aggregated) {
+            "used=aggregate; skippedBroad=$skippedBroad"
+        } else if (perOrigin.isEmpty()) {
             "no DistanceRecord overlaps session (skippedBroad=$skippedBroad)"
         } else {
             "used=$used; " + perOrigin.entries.joinToString(", ") {

@@ -13,7 +13,7 @@ describe("parseHealthAccess", () => {
         READ_SLEEP: false,
       },
     });
-    expect(access).toEqual({ activity: true, workouts: true, heartRate: false, sleep: false, weight: false });
+    expect(access).toEqual({ activity: true, workouts: true, heartRate: false, sleep: false, weight: false, workoutDetails: false });
   });
 
   it("räcker med en av steg eller kalorier", () => {
@@ -36,6 +36,7 @@ describe("parseHealthAccess", () => {
       heartRate: false,
       sleep: false,
       weight: false,
+      workoutDetails: false,
     });
   });
 

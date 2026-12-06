@@ -6975,7 +6975,8 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                             if (field !== "intervals") {
                               const infoParts: string[] = [];
                               if (finalData.time) infoParts.push(`${finalData.time} min`);
-                              if (finalData.tempo) infoParts.push(`${finalData.tempo}/km`);
+                              // min/km är alltid m:ss; ett tal utan kolon (t.ex. importerad cykelfart) är km/h.
+                              if (finalData.tempo) infoParts.push(String(finalData.tempo).includes(":") ? `${finalData.tempo}/km` : `${finalData.tempo} km/h`);
                               if (finalData.dist) infoParts.push(`${finalData.dist} km`);
                               if (finalData.pulse) infoParts.push(`${finalData.pulse} bpm`);
                               if (finalData.spm) infoParts.push(`${finalData.spm} spm`);

@@ -2,7 +2,11 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
 import { downsampleHr } from "@/lib/hrCurve";
 import { toRoutePoints, type RoutePoint } from "@/lib/importedRoute";
-import { buildWorkoutSeries, type WorkoutSeries } from "@/lib/workoutSeries";
+import { buildWorkoutSeries, seriesRichness, type WorkoutSeries } from "@/lib/workoutSeries";
+import {
+  clipHeartRate, friendlySourceName, mergeOverlappingRawWorkouts, pickWorkoutCalories,
+  stepsRelevantFor, summarizeSeriesChannels,
+} from "@/lib/healthWorkoutData";
 
 export type HealthDay = {
   day: string;
@@ -37,7 +41,15 @@ export const PERMISSION_GROUPS = {
   heartRate: ["READ_HEART_RATE", "READ_RESTING_HEART_RATE"],
   sleep: ["READ_SLEEP"],
   weight: ["READ_WEIGHT"],
+  /**
+   * Fart, effekt (watt), kadens och höjdmeter från importerade pass, t.ex. Tacx inomhuscykling.
+   * Hälsobehörigheter i Health Connect – aldrig platsbehörighet.
+   */
+  workoutDetails: ["READ_SPEED", "READ_POWER", "READ_CYCLING_PEDALING_CADENCE", "READ_ELEVATION_GAINED"],
 } as const;
+
+/** Behörigheterna för passdetaljer (läggs till efter första lanseringen, frågas separat). */
+export const WORKOUT_DETAIL_PERMISSIONS = PERMISSION_GROUPS.workoutDetails;
 
 export type HealthFeature = keyof typeof PERMISSION_GROUPS;
 
@@ -47,6 +59,7 @@ export const FEATURE_LABELS: Record<HealthFeature, string> = {
   heartRate: "Puls",
   sleep: "Sömn",
   weight: "Vikt",
+  workoutDetails: "Fart, watt, kadens och höjdmeter i pass",
 };
 
 export type HealthAccess = Record<HealthFeature, boolean>;
@@ -187,7 +200,21 @@ export type RawHealthWorkout = {
   /** Native diagnostik: vilka appar hade distans för passet (GrimWorkoutDistance). */
   distanceDiag?: string;
   steps?: number;
+  /** Ett kalorivärde per pass: total ur riktiga poster, annars aktiva (äldre APK: aggregat). */
   calories: number;
+  /** GRIM_WORKOUT_IMPORT_V2 (ny APK): aktiva och totala kalorier var för sig, ur riktiga poster. */
+  activeCalories?: number;
+  totalCalories?: number;
+  /** Passets titel och anteckningar i Health Connect (t.ex. "Tacx – Spin Up"). */
+  title?: string | null;
+  notes?: string;
+  /** HC-kod för aktivitetstypen (9 = BIKING_STATIONARY). */
+  exerciseTypeCode?: number;
+  elevationGainedM?: number;
+  /** [startMs, slutMs, segmenttyp, repetitioner] */
+  segments?: [number, number, number, number][];
+  /** [startMs, slutMs, meter | null] */
+  laps?: [number, number, number | null][];
   heartRate?: { timestamp: string; bpm: number }[];
   /** ExerciseRoute – finns bara när Health Connect lämnar ut rutten (READ_EXERCISE_ROUTES). */
   route?: { timestamp?: string; lat: number; lng: number; alt?: number }[];
@@ -198,6 +225,12 @@ export type RawHealthWorkout = {
     power?: [number, number][];
     cadence?: [number, number][];
     hrAfter?: [number, number][];
+    /** Medel/max per kanal ur samplingarna inom passet. */
+    summary?: {
+      speedMsAvg?: number; speedMsMax?: number;
+      powerAvg?: number; powerMax?: number;
+      cadenceAvg?: number; cadenceMax?: number;
+    };
   };
 };
 
@@ -514,8 +547,8 @@ function allGranted(res: PermissionResponse | undefined, required: readonly stri
   return required.every((permission) => granted[permission] === true);
 }
 
-const EMPTY_ACCESS: HealthAccess = { activity: false, workouts: false, heartRate: false, sleep: false, weight: false };
-const ALL_ACCESS: HealthAccess = { activity: true, workouts: true, heartRate: true, sleep: true, weight: true };
+const EMPTY_ACCESS: HealthAccess = { activity: false, workouts: false, heartRate: false, sleep: false, weight: false, workoutDetails: false };
+const ALL_ACCESS: HealthAccess = { activity: true, workouts: true, heartRate: true, sleep: true, weight: true, workoutDetails: true };
 
 function accessFrom(res: PermissionResponse | undefined): HealthAccess {
   const granted = permissionMap(res);
@@ -529,6 +562,8 @@ function accessFrom(res: PermissionResponse | undefined): HealthAccess {
     heartRate: PERMISSION_GROUPS.heartRate.some((p) => granted[p] === true),
     sleep: has(PERMISSION_GROUPS.sleep),
     weight: has(PERMISSION_GROUPS.weight),
+    // Alla fyra krävs för ett komplett pass, men en del ger redan mer data än inget (se readHealthWorkouts).
+    workoutDetails: has(PERMISSION_GROUPS.workoutDetails),
   };
 }
 
@@ -739,6 +774,38 @@ export async function requestHealthPermissions(): Promise<HealthAccess> {
   }
 
   return access;
+}
+
+/**
+ * Frågar bara efter de läsbehörigheter som ännu saknas (t.ex. fart/watt/kadens efter en uppdatering).
+ * requestHealthPermissions() återvänder direkt när grunddatan redan är beviljad, så befintliga användare
+ * skulle annars aldrig få frågan om nya behörigheter. Kastar HealthError om dialogen inte kunde visas.
+ */
+export async function requestMissingHealthPermissions(): Promise<HealthAccess> {
+  const plugin = loadPlugin();
+  if (!plugin) throw new HealthError("unknown", "Hälsodata är bara tillgängligt i Grim-appen på mobilen.");
+  if (Capacitor.getPlatform() === "ios") return ALL_ACCESS;
+  const before = await checkHealthAccess(true);
+  const res = await withTimeout(
+    plugin.checkHealthPermissions({ permissions: [...PERMISSIONS] }),
+    STEP_TIMEOUT_MS,
+    "Health Connect svarade inte när behörigheterna lästes.",
+  ).catch((err) => { throw classifyNativeHealthError(err); });
+  const granted = permissionMap(res);
+  const missing = PERMISSIONS.filter((p) => granted[p] !== true);
+  if (missing.length === 0) return before;
+  healthLog("requesting missing permissions", missing);
+  try {
+    await withDialogTimeout(
+      plugin.requestHealthPermissions({ permissions: missing }),
+      "Health Connect svarade inte i tid, och vi kan inte bekräfta att godkännanderutan visades.",
+      DIALOG_TIMEOUT_MS,
+      DIALOG_VISIBLE_TIMEOUT_MS,
+    );
+  } catch (err) {
+    throw classifyNativeHealthError(err);
+  }
+  return checkHealthAccess();
 }
 
 /** Har appen redan behörighet att läsa grunddatan? */
@@ -1072,9 +1139,26 @@ export type HealthWorkout = {
   sourceBundleId?: string;
   /** Nedsamplad rutt [lat, lng] om Health Connect lämnade ut den (visas som karta). */
   route?: RoutePoint[] | null;
+  /** Passets titel/anteckningar från appen som skrev det (t.ex. Tacx). */
+  title?: string | null;
+  notes?: string | null;
+  activeCalories?: number | null;
+  totalCalories?: number | null;
+  elevationGainedM?: number | null;
+  avgSpeedKmh?: number | null;
+  maxSpeedKmh?: number | null;
+  avgPowerW?: number | null;
+  maxPowerW?: number | null;
+  avgCadenceRpm?: number | null;
+  maxCadenceRpm?: number | null;
+  lapCount?: number | null;
+  segmentCount?: number | null;
+  /** True när passet lästs av en APK med GRIM_WORKOUT_IMPORT_V2 (kalorier ur riktiga poster). */
+  nativeV2?: boolean;
 };
 
 const WORKOUT_LABELS: Array<[RegExp, string]> = [
+  [/^other/i, "Träningspass"],
   [/tread/i, "Löpband"],
   [/run|jog/i, "Löpning"],
   [/hike|vandr/i, "Vandring"],
@@ -1094,6 +1178,10 @@ const WORKOUT_LABELS: Array<[RegExp, string]> = [
   [/football|soccer/i, "Fotboll"],
   [/tennis|padel/i, "Racketsport"],
   [/box/i, "Boxning"],
+  [/pilates/i, "Pilates"],
+  [/danc/i, "Dans"],
+  [/climb/i, "Klättring"],
+  [/boot.?camp|exercise.?class|calisthenics|gymnastics/i, "Gruppträning"],
 ];
 
 function labelForWorkoutType(type: string): string {
@@ -1124,6 +1212,23 @@ export function workoutKey(w: Pick<RawHealthWorkout, "id" | "startDate" | "worko
  * Samsung Health och en klocka kan skriva samma pass till Health Connect. Pass
  * av samma typ som överlappar i tid räknas som ett – det med mest data vinner.
  */
+const FILLABLE: Array<keyof HealthWorkout> = [
+  "distanceKm", "calories", "activeCalories", "totalCalories", "steps", "avgHeartRate", "maxHeartRate", "minHeartRate",
+  "hrCurve", "route", "title", "notes", "elevationGainedM", "avgSpeedKmh", "maxSpeedKmh", "avgPowerW", "maxPowerW",
+  "avgCadenceRpm", "maxCadenceRpm", "lapCount", "segmentCount",
+];
+
+function fillMissingFrom(winner: HealthWorkout, loser: HealthWorkout): HealthWorkout {
+  const out: HealthWorkout = { ...winner };
+  const blank = (v: unknown) => v == null || (Array.isArray(v) && v.length === 0) || (typeof v === "number" && !(v > 0));
+  for (const k of FILLABLE) {
+    if (blank(out[k]) && !blank(loser[k])) (out as Record<string, unknown>)[k] = loser[k];
+  }
+  // Serien: den med flest datakanaler vinner (kanaler från olika appar kan inte blandas i samma tidsraster).
+  if (seriesRichness(loser.series ?? null) > seriesRichness(out.series ?? null)) out.series = loser.series;
+  return out;
+}
+
 export function dedupeWorkouts(list: HealthWorkout[]): HealthWorkout[] {
   const score = (w: HealthWorkout) =>
     (w.distanceKm ? 4 : 0) + (w.avgHeartRate ? 3 : 0) + (w.calories ? 2 : 0) + (w.steps ? 1 : 0) + w.minutes / 1000;
@@ -1146,8 +1251,8 @@ export function dedupeWorkouts(list: HealthWorkout[]): HealthWorkout[] {
       const prev = kept[index];
       const winner = score(w) > score(prev) ? w : prev;
       const loser = winner === w ? prev : w;
-      // Rutten följer med även om den finns på dubbletten (t.ex. klockans pass).
-      kept[index] = !winner.route?.length && loser.route?.length ? { ...winner, route: loser.route } : winner;
+      // Inget får tappas: det som vinnaren saknar (rutt, puls, kalorier, watt …) tas från dubbletten.
+      kept[index] = fillMissingFrom(winner, loser);
     }
   }
   return kept;
@@ -1187,34 +1292,50 @@ export async function readHealthWorkouts(days = 30, opts: { includeRoute?: boole
     }
   }
 
-  const mapped = (res?.workouts ?? [])
+  // Samma pass kan skrivas av flera appar (Tacx: fart/watt/kadens, klockan: puls/kalorier). Slå ihop
+  // råpassen först så att inget tappas, och bygg sedan serien en gång av allt.
+  const raws = mergeOverlappingRawWorkouts(res?.workouts ?? [], labelForWorkoutType);
+  const mapped = raws
     .map((w) => {
-
-      const bpms = (w.heartRate ?? []).map((s) => s.bpm).filter((n) => Number.isFinite(n) && n > 0);
+      // Pulssamplingar utanför passet (dygnsposter) får inte påverka snitt/min/max.
+      const heartRate = clipHeartRate(w.heartRate, w.startDate, w.endDate);
+      const bpms = heartRate.map((s) => s.bpm).filter((n) => Number.isFinite(n) && n > 0);
       // Tidsstämplarna är alltid tillförlitliga – duration (sekunder) används bara som reserv.
       const spanMinutes =
         (new Date(w.endDate).getTime() - new Date(w.startDate).getTime()) / 60000;
       const minutes = Number.isFinite(spanMinutes) && spanMinutes > 0
         ? spanMinutes
         : (w.duration || 0) / 60;
+      const ch = summarizeSeriesChannels(w.grimSeries?.summary);
+      // Ny APK skickar bara steg som hör till passet; äldre APK:er skickade telefonens steg även för cykling.
+      const steps = w.exerciseTypeCode === undefined && !stepsRelevantFor(w.workoutType) ? null : (w.steps ? Math.round(w.steps) : null);
       return {
         key: workoutKey(w),
         start: w.startDate,
         end: w.endDate,
         type: w.workoutType,
         label: labelForWorkoutType(w.workoutType),
-        source: w.sourceName || "Hälsoappen",
+        source: friendlySourceName(w),
         sourceBundleId: w.sourceBundleId,
         minutes: Math.max(0, Math.round(minutes * 100) / 100),
         distanceKm: w.distance ? Math.round((w.distance / 1000) * 100) / 100 : null,
-        calories: w.calories ? Math.round(w.calories) : null,
-        steps: w.steps ? Math.round(w.steps) : null,
+        calories: pickWorkoutCalories(w),
+        activeCalories: w.activeCalories && w.activeCalories > 0 ? Math.round(w.activeCalories) : null,
+        totalCalories: w.totalCalories && w.totalCalories > 0 ? Math.round(w.totalCalories) : null,
+        steps,
         avgHeartRate: bpms.length ? Math.round(bpms.reduce((a, b) => a + b, 0) / bpms.length) : null,
         maxHeartRate: bpms.length ? Math.max(...bpms) : null,
         minHeartRate: bpms.length ? Math.min(...bpms) : null,
-        hrCurve: bpms.length > 1 ? downsampleHr(w.heartRate ?? []) : null,
+        hrCurve: bpms.length > 1 ? downsampleHr(heartRate) : null,
         route: includeRoute ? toRoutePoints(w.route) : null,
-        series: healthWorkoutSeries(w),
+        series: healthWorkoutSeries({ ...w, heartRate }),
+        title: w.title?.trim() || null,
+        notes: w.notes?.trim() || null,
+        elevationGainedM: w.elevationGainedM && w.elevationGainedM > 0 ? Math.round(w.elevationGainedM) : null,
+        ...ch,
+        lapCount: w.laps?.length || null,
+        segmentCount: w.segments?.length || null,
+        nativeV2: w.exerciseTypeCode !== undefined,
       } satisfies HealthWorkout;
     });
   // GRIM_HC_WRITE: pass som Grim själv skrivit ska inte importeras tillbaka (loop).

@@ -46,10 +46,19 @@ object GrimWorkoutSeries {
         return out
     }
 
-    /** Samples from the session origin when it has any, otherwise from the origin with most samples. */
-    private fun <S> pickOrigin(perOrigin: Map<String, List<S>>, ownOrigin: String): List<S> {
-        perOrigin[ownOrigin]?.takeIf { it.isNotEmpty() }?.let { return it }
-        return perOrigin.values.maxByOrNull { it.size } ?: emptyList()
+    /**
+     * Samples from the session origin when it has a meaningful share of them, otherwise from the origin
+     * with most samples (GrimOriginPick, GRIM_WORKOUT_IMPORT_V2).
+     */
+    private fun <S> pickOrigin(perOrigin: Map<String, List<S>>, ownOrigin: String): List<S> =
+        GrimOriginPick.pick(perOrigin, ownOrigin) { it.size } ?: emptyList()
+
+    /** avg / max of one channel for the session summary (null when there are no samples). */
+    private fun summarize(result: JSObject, prefix: String, samples: List<Pair<Long, Double>>) {
+        val vals = samples.map { it.second }.filter { it.isFinite() }
+        if (vals.isEmpty()) return
+        result.put(prefix + "Avg", Math.round(vals.average() * 100.0) / 100.0)
+        result.put(prefix + "Max", Math.round((vals.maxOrNull() ?: 0.0) * 100.0) / 100.0)
     }
 
     private fun pairs(samples: List<Pair<Long, Double>>): JSONArray {
@@ -68,6 +77,7 @@ object GrimWorkoutSeries {
         val endMs = workout.endTime.toEpochMilli()
         val sessionMs = endMs - startMs
         val range = TimeRangeFilter.between(workout.startTime, workout.endTime)
+        val summary = JSObject()
 
         if (granted.contains(PERM_DISTANCE)) {
             try {
@@ -100,10 +110,10 @@ object GrimWorkoutSeries {
                 val perOrigin = LinkedHashMap<String, MutableList<Pair<Long, Double>>>()
                 for (r in readAll(client, SpeedRecord::class, range)) {
                     val list = perOrigin.getOrPut(r.metadata.dataOrigin.packageName) { ArrayList() }
-                    for (s in r.samples) list.add(Pair(s.time.toEpochMilli(), s.speed.inMetersPerSecond))
+                    for (s in r.samples) { val t = s.time.toEpochMilli(); if (t in startMs..endMs) list.add(Pair(t, s.speed.inMetersPerSecond)) }
                 }
                 val chosen = pickOrigin(perOrigin, ownOrigin)
-                if (chosen.isNotEmpty()) result.put("speed", pairs(chosen))
+                if (chosen.isNotEmpty()) { result.put("speed", pairs(chosen)); summarize(summary, "speedMs", chosen) }
             } catch (e: Exception) {
                 result.put("speedError", e.message ?: e.javaClass.simpleName)
             }
@@ -114,10 +124,10 @@ object GrimWorkoutSeries {
                 val perOrigin = LinkedHashMap<String, MutableList<Pair<Long, Double>>>()
                 for (r in readAll(client, PowerRecord::class, range)) {
                     val list = perOrigin.getOrPut(r.metadata.dataOrigin.packageName) { ArrayList() }
-                    for (s in r.samples) list.add(Pair(s.time.toEpochMilli(), s.power.inWatts))
+                    for (s in r.samples) { val t = s.time.toEpochMilli(); if (t in startMs..endMs) list.add(Pair(t, s.power.inWatts)) }
                 }
                 val chosen = pickOrigin(perOrigin, ownOrigin)
-                if (chosen.isNotEmpty()) result.put("power", pairs(chosen))
+                if (chosen.isNotEmpty()) { result.put("power", pairs(chosen)); summarize(summary, "power", chosen) }
             } catch (e: Exception) {
                 result.put("powerError", e.message ?: e.javaClass.simpleName)
             }
@@ -128,10 +138,10 @@ object GrimWorkoutSeries {
                 val perOrigin = LinkedHashMap<String, MutableList<Pair<Long, Double>>>()
                 for (r in readAll(client, CyclingPedalingCadenceRecord::class, range)) {
                     val list = perOrigin.getOrPut(r.metadata.dataOrigin.packageName) { ArrayList() }
-                    for (s in r.samples) list.add(Pair(s.time.toEpochMilli(), s.revolutionsPerMinute))
+                    for (s in r.samples) { val t = s.time.toEpochMilli(); if (t in startMs..endMs) list.add(Pair(t, s.revolutionsPerMinute)) }
                 }
                 val chosen = pickOrigin(perOrigin, ownOrigin)
-                if (chosen.isNotEmpty()) result.put("cadence", pairs(chosen))
+                if (chosen.isNotEmpty()) { result.put("cadence", pairs(chosen)); summarize(summary, "cadence", chosen) }
             } catch (e: Exception) {
                 result.put("cadenceError", e.message ?: e.javaClass.simpleName)
             }
@@ -153,6 +163,7 @@ object GrimWorkoutSeries {
             }
         }
 
+        result.put("summary", summary)
         result.put("marker", "GRIM_WORKOUT_SERIES_V1")
         return result
     }

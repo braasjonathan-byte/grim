@@ -61,10 +61,11 @@ const Privacy = () => {
             eller Apple Health läser vi följande efter ditt uttryckliga samtycke:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed">
-            <li><strong>Steg</strong> – för dagsöversikt och veckostatistik.</li>
+            <li><strong>Steg</strong> – för dagsöversikt, veckostatistik och steg under gång-, löp- och vandringspass.</li>
             <li><strong>Aktiva och totala förbrända kalorier</strong> – för dagsöversikt, kostbalans och veckostatistik.</li>
             <li><strong>Distans</strong> – för dagsöversikt och de pass du importerar.</li>
-            <li><strong>Träningspass</strong> – så att du kan registrera dem i din träningslogg.</li>
+            <li><strong>Träningspass</strong> – typ, start- och sluttid, titel, anteckningar, segment och varv, så att du kan registrera dem i din träningslogg.</li>
+            <li><strong>Fart, effekt (watt), kadens och höjdmeter</strong> – som en del av de pass du importerar, t.ex. inomhuscykling med en trainer-app som Tacx. Visas som grafer och sammanfattning i passet.</li>
             <li><strong>Träningsrutter</strong> – om du har gett Grim åtkomst till rutter i Health Connect visas passets karta i din träningslogg.</li>
             <li><strong>Puls och vilopuls</strong> – dygnsvärden (snitt, lägsta, högsta) och som en del av de pass du importerar.</li>
             <li><strong>Vikt</strong> – för att visa din senaste vägning.</li>

@@ -6,8 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { buildWorkoutFromAiExercises } from "@/lib/aiWorkoutImport";
 import { healthLog, withTimeout, type HealthWorkout } from "@/lib/healthSync";
+import { HC_META_KEY, healthWorkoutMeta } from "@/lib/healthWorkoutMeta";
 import { DAYS, daysBetweenCalendarDates, getMonday, getPlanDayDateValue, parseDateKey, toLocalDateKey, toUtcDateKey } from "@/lib/workoutDayUtils";
-import { notifyWorkoutsChanged, loadWorkoutHistory, fillMissingHealthDistance, fillMissingHealthSeries } from "@/lib/workoutHistory";
+import { notifyWorkoutsChanged, loadWorkoutHistory, fillMissingHealthDistance, fillMissingHealthExtras, fillMissingHealthSeries } from "@/lib/workoutHistory";
 
 export const HEALTH_WORKOUT_IMPORTED_EVENT = "grim:health-workout-imported";
 export interface ImportedHealthSession { userId: string; week: number; day: string }
@@ -96,8 +97,9 @@ export async function findImportedHealthWorkouts(
     "Ingen kontakt med servern – försök igen.",
   );
   if (error || completionError) throw error || completionError;
-  // A later read may contain distance or a fuller pulse series than the initial provider sync.
-  if (workouts.some(w => (w.distanceKm ?? 0) > 0 || w.series)) {
+  // A later read may contain distance, pulse, calories or a fuller series than the initial provider sync
+  // (a session can be imported before the app/watch has synced all samples to Health Connect).
+  if (workouts.length > 0) {
     const history = await loadWorkoutHistory(userId);
     for (const w of workouts) {
       const session = history.find(s => s.source.kind === "active" && s.day.endsWith(`_hc${w.key}`));
@@ -105,6 +107,7 @@ export async function findImportedHealthWorkouts(
       if (w.series) {
         try { await fillMissingHealthSeries(userId, session, w.series); } catch (err: any) { healthLog("series fill failed", err?.message); }
       }
+      try { await fillMissingHealthExtras(userId, session, w); } catch (err: any) { healthLog("extras fill failed", err?.message); }
       if (w.distanceKm && w.distanceKm > 0) await fillMissingHealthDistance(userId, session, w.distanceKm);
     }
   }
@@ -132,16 +135,7 @@ export function importedKeysFromRows(
   return new Set(workouts.filter((w) => suffixes.has(w.key)).map(healthWorkoutDayKey));
 }
 
-export const HC_META_KEY = "__hc_meta__";
-
-export function healthWorkoutMeta(w: HealthWorkout): string | null {
-  const m: Record<string, string | number> = {};
-  if (w.calories) m.kcal = w.calories;
-  if (w.maxHeartRate) m.maxPulse = w.maxHeartRate;
-  if (w.steps) m.steps = w.steps;
-  if (w.source) m.source = w.source;
-  return Object.keys(m).length ? JSON.stringify(m) : null;
-}
+export { HC_META_KEY, healthWorkoutMeta };
 
 /** Rader som äldre importer felaktigt lade i details (renderades som styrkeövningar). */
 const LEGACY_EXTRA_LINE = /^(Aktiva kalorier|Maxpuls|Steg|Källa):/i;
@@ -246,6 +240,8 @@ export async function importHealthWorkouts(
         duration_min: w.minutes || null,
         distance_km: w.distanceKm,
         pulse: w.avgHeartRate,
+        // Höjdmeter hör inte hemma i ett inomhuspass (ingen stigning på en trainer).
+        elevation_gain_m: /station|indoor|spinning/i.test(w.type) ? null : w.elevationGainedM,
       },
     ]);
 

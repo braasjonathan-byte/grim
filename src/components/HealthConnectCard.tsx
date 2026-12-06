@@ -25,6 +25,7 @@ import {
   syncWindowDays,
   withTimeout,
   requestHealthPermissions,
+  requestMissingHealthPermissions,
   runHealthDiagnostics,
   subscribeHealthTrail,
   testHealthPermissionRequest,
@@ -53,7 +54,9 @@ import { isNutritionWriteEnabled, setNutritionWriteEnabled, syncNutritionToHealt
 import { findImportedHealthWorkouts, healthWorkoutDayKey, importHealthWorkouts, relocateHealthImports, cleanupHealthImportDetails } from "@/lib/healthWorkoutImport";
 
 const WEEKDAYS = ["sön", "mån", "tis", "ons", "tor", "fre", "lör"];
-const FEATURES: HealthFeature[] = ["activity", "workouts", "heartRate", "sleep", "weight"];
+const FEATURES: HealthFeature[] = ["activity", "workouts", "heartRate", "sleep", "weight", "workoutDetails"];
+/** Frågan om passdetaljer ställs automatiskt en gång per telefon; därefter via knappen «Tillåt …». */
+const DETAIL_ASKED_KEY = "grim_hc_workout_details_asked_v1";
 // The data-sync deadline starts after permission choices have finished.
 // Permission UI has its own bounded, visibility-aware deadline.
 const SYNC_HARD_TIMEOUT_MS = 60000;
@@ -215,6 +218,17 @@ const HealthConnectCard = () => {
       // direkt – ingen datahämtning mot den hårda synkgränsen.
       // null = statusen gick inte att läsa: försök hämta data ändå (läsningen är facit).
       let current = await refreshAccess();
+      // Befintliga användare har redan grunddatan och får annars aldrig frågan om de nya läsbehörigheterna
+      // (fart, watt, kadens, höjdmeter). Frågan ställs en gång automatiskt; sedan finns knappen «Tillåt …».
+      if (current?.activity && !current.workoutDetails && !localStorage.getItem(DETAIL_ASKED_KEY)) {
+        try { localStorage.setItem(DETAIL_ASKED_KEY, "1"); } catch { /* ignorera */ }
+        try {
+          current = await requestMissingHealthPermissions();
+          setAccess(current);
+        } catch (err) {
+          healthLog("sync: workout detail permission request failed", err);
+        }
+      }
       if (current && !current.activity) {
         healthLog("sync: not connected -> one permission request");
         try {
@@ -248,7 +262,7 @@ const HealthConnectCard = () => {
         }
         // Data lästes – då har Grim åtkomst även om statusfrågan krånglar.
         void refreshAccess().then((a) => {
-          if (!a) setAccess((prev) => ({ ...(prev ?? { workouts: false, heartRate: false, sleep: false, weight: false }), activity: true }));
+          if (!a) setAccess((prev) => ({ ...(prev ?? { workouts: false, heartRate: false, sleep: false, weight: false, workoutDetails: false }), activity: true }));
         });
         toast.success("Hälsodata hämtad");
         if (isHealthWriteEnabled()) {
@@ -539,10 +553,23 @@ const HealthConnectCard = () => {
               variant="outline"
               className="rounded-full"
               onClick={() => {
-                toast.message("Öppnar Health Connect…");
-                void openHealthSettings()
-                  .then(() => toast.success("Health Connect öppnades. Tillåt Grim och gå tillbaka till appen."))
-                  .catch((err) => reportError(err, "Kunde inte öppna behörigheterna"));
+                // Först den vanliga godkännanderutan för just det som saknas; hjälper den inte (Android visar
+                // ingen ruta efter två nekanden) öppnas Grims sida i Health Connect.
+                void requestMissingHealthPermissions()
+                  .then((res) => {
+                    setAccess(res);
+                    if (FEATURES.every((f) => res[f])) {
+                      toast.success("Behörigheterna är tillåtna.");
+                      return;
+                    }
+                    throw new HealthError("denied", "Allt är inte tillåtet ännu.");
+                  })
+                  .catch(() => {
+                    toast.message("Öppnar Health Connect…");
+                    return openHealthSettings()
+                      .then(() => toast.success("Health Connect öppnades. Tillåt Grim och gå tillbaka till appen."))
+                      .catch((err) => reportError(err, "Kunde inte öppna behörigheterna"));
+                  });
               }}
             >
               <Settings className="mr-2 h-3.5 w-3.5" />

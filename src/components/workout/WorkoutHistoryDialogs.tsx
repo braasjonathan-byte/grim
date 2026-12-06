@@ -7,6 +7,7 @@ import SetRowsEditor, { validateSetRows, type SetRow } from "./SetRowsEditor";
 import { deleteSession, loadWorkoutHistory, saveSessionEdit, WORKOUTS_CHANGED_EVENT, type HistorySession } from "@/lib/workoutHistory";
 import { showUndoToast } from "@/lib/undoToast";
 import PulseAnalysis from "@/components/PulseAnalysis";
+import ImportedHealthSummary from "./ImportedHealthSummary";
 import { mainCardioEntry } from "@/lib/cardioHistory";
 import { sportKind } from "@/lib/pulseAnalysis";
 import { SESSION_HR_KEY } from "@/lib/sessionHeartRate";
@@ -117,6 +118,7 @@ export const WorkoutDetailDialog = ({ userId, session, onClose }: { userId: stri
                 </div>
               )}
               <SessionPulseAnalysis session={session} />
+              <ImportedHealthSummary loggedWeights={session.completion?.logged_weights} />
               {session.completion.user_comment ? <p className="text-xs italic text-muted-foreground whitespace-pre-line">💬 {session.completion.user_comment}</p> : null}
               <div className="flex gap-2 pt-2">
                 <button type="button" onClick={startEdit} disabled={strength.length === 0 && !canChangeDate} className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40">

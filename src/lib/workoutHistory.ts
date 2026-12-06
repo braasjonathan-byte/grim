@@ -7,6 +7,8 @@ import { getPlanDayDateValue, toUtcDateKey } from "@/lib/workoutDayUtils";
 import { missingHealthDistancePatch } from "@/lib/healthWorkoutDistance";
 import { missingHealthSeriesPatch } from "@/lib/healthWorkoutSeries";
 import type { WorkoutSeries } from "@/lib/workoutSeries";
+import { missingHealthExtrasPatch } from "@/lib/healthWorkoutExtras";
+import type { HealthWorkout } from "@/lib/healthSync";
 
 /**
  * Unified list of every completed workout — active plan, single workouts and
@@ -151,6 +153,24 @@ export async function fillMissingHealthDistance(userId: string, s: HistorySessio
       .eq("user_id", userId).eq("workout_week", s.week).eq("workout_day", s.day);
     if (postError) throw postError;
   }
+  return true;
+}
+
+/**
+ * Complete an existing active Health import with data that had not synced yet when it was imported
+ * (pulse, calories, distance, power/cadence summary). Never overwrites edited cardio values.
+ */
+export async function fillMissingHealthExtras(userId: string, s: HistorySession, w: HealthWorkout): Promise<boolean> {
+  if (s.source.kind !== "active" || !/_hc[a-z0-9]+$/i.test(s.day)) return false;
+  const patch = missingHealthExtrasPatch(s.completion, w);
+  if (!patch) return false;
+  const { data, error } = await supabase.from("workout_completions")
+    .update(patch as any).eq("user_id", userId).eq("id", s.completion.id)
+    .eq("updated_at", s.completion.updated_at).select("id, updated_at");
+  if (error) throw error;
+  if (!data?.length) return false; // Concurrent edits win; retry on next fetch.
+  s.completion = { ...s.completion, ...patch, updated_at: (data[0] as any).updated_at ?? s.completion.updated_at };
+  notifyWorkoutsChanged(userId);
   return true;
 }
 

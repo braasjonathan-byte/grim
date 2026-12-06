@@ -67,6 +67,11 @@ if (fs.existsSync(manifestPath)) {
     "android.permission.health.READ_EXERCISE",
     "android.permission.health.READ_HEART_RATE",
     "android.permission.health.READ_SLEEP",
+    // GRIM_HC_WORKOUT_IMPORT: passdata från t.ex. Tacx (fart, watt, kadens, höjdmeter).
+    "android.permission.health.READ_SPEED",
+    "android.permission.health.READ_POWER",
+    "android.permission.health.READ_CYCLING_PEDALING_CADENCE",
+    "android.permission.health.READ_ELEVATION_GAINED",
   ];
   for (const permission of requiredHealth) {
     if (!manifest.includes(permission)) {
@@ -160,6 +165,13 @@ if (fs.existsSync(healthPlugin)) {
   if (!fs.existsSync(path.join(path.dirname(healthPlugin), "GrimWorkoutSeries.kt"))) {
     failures.push("capacitor-health: GrimWorkoutSeries.kt missing");
   }
+  // GRIM_WORKOUT_IMPORT_V2: komplett passimport (scripts/patch-health-workout-import.cjs).
+  for (const marker of ["GRIM_WORKOUT_IMPORT_V2", "GRIM_HC_WORKOUT_IMPORT_ENUM", "GRIM_HC_WORKOUT_IMPORT_MAPPING", "GrimWorkoutImport.readSessions", "GrimWorkoutImport.read("]) {
+    if (!source.includes(marker)) failures.push(`capacitor-health: ${marker} missing – run \`node scripts/patch-health-workout-import.cjs\``);
+  }
+  if (!fs.existsSync(path.join(path.dirname(healthPlugin), "GrimWorkoutImport.kt"))) {
+    failures.push("capacitor-health: GrimWorkoutImport.kt missing");
+  }
   // GRIM_HC_WRITE: skrivstöd (scripts/patch-health-write.cjs).
   for (const marker of ["GRIM_HC_WRITE_ENUM", "GRIM_HC_WRITE_MAPPING", "GRIM_HC_WRITE_METHODS", "fun writeWorkout(call: PluginCall)", "fun deleteWorkouts(call: PluginCall)", "GRIM_ENSURE_CLIENT queryAggregated", "GRIM_HC_BACKGROUND_ENUM", "GRIM_HC_BACKGROUND_MAPPING", "GRIM_HC_BACKGROUND_METHODS", "fun readDailySummary(call: PluginCall)", "fun scheduleBackgroundSync(call: PluginCall)"]) {
     if (!source.includes(marker)) failures.push(`capacitor-health: ${marker} missing — run \`npm install\``);
@@ -177,7 +189,7 @@ if (fs.existsSync(healthPlugin)) {
   }
   if (fs.existsSync(healthPluginManifest)) {
     const pm = fs.readFileSync(healthPluginManifest, "utf8");
-    for (const p of ["WRITE_EXERCISE", "WRITE_ACTIVE_CALORIES_BURNED", "WRITE_DISTANCE", "READ_RESTING_HEART_RATE", "READ_HEALTH_DATA_IN_BACKGROUND"]) {
+    for (const p of ["WRITE_EXERCISE", "WRITE_ACTIVE_CALORIES_BURNED", "WRITE_DISTANCE", "READ_RESTING_HEART_RATE", "READ_HEALTH_DATA_IN_BACKGROUND", "READ_SPEED", "READ_POWER", "READ_CYCLING_PEDALING_CADENCE", "READ_ELEVATION_GAINED"]) {
       if (!pm.includes(`android.permission.health.${p}`)) failures.push(`capacitor-health: plugin manifest lacks ${p}`);
     }
   }

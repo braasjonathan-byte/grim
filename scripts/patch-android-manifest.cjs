@@ -249,6 +249,12 @@ const HEALTH_PERMS = [
   // GRIM_HC_NUTRITION: kost och vatten skrivs till Health Connect (frivilligt).
   "android.permission.health.WRITE_NUTRITION",
   "android.permission.health.WRITE_HYDRATION",
+  // GRIM_HC_WORKOUT_IMPORT: fart, effekt (watt), kadens och höjdmeter från importerade pass
+  // (t.ex. Tacx inomhuscykling). Hälsobehörigheter, aldrig platsbehörighet.
+  "android.permission.health.READ_SPEED",
+  "android.permission.health.READ_POWER",
+  "android.permission.health.READ_CYCLING_PEDALING_CADENCE",
+  "android.permission.health.READ_ELEVATION_GAINED",
 ];
 
 

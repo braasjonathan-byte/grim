@@ -37,7 +37,7 @@ describe("HealthConnectCard", () => {
   });
 
   it.each(["single", "all"])("rechecks previously imported workouts before %s import after deletion", async mode => {
-    vi.spyOn(healthSync, "checkHealthAccess").mockResolvedValue({ activity: true, workouts: true, heartRate: true, sleep: true, weight: true });
+    vi.spyOn(healthSync, "checkHealthAccess").mockResolvedValue({ activity: true, workouts: true, heartRate: true, sleep: true, weight: true, workoutDetails: true });
     const workout = { key: "hc1", label: "Cykling", start: "2026-11-17T10:00:00Z", minutes: 59, source: "Tacx" } as healthSync.HealthWorkout;
     vi.spyOn(healthSync, "readHealthWorkouts").mockResolvedValue([workout]);
     imports.find.mockResolvedValue(new Set(["hc1"]));
@@ -53,8 +53,8 @@ describe("HealthConnectCard", () => {
   });
 
   it("does not apply the data-sync 60-second deadline while the user chooses permissions", async () => {
-    const denied = { activity: false, workouts: false, heartRate: false, sleep: false, weight: false };
-    const granted = { activity: true, workouts: true, heartRate: true, sleep: true, weight: true };
+    const denied = { activity: false, workouts: false, heartRate: false, sleep: false, weight: false, workoutDetails: false };
+    const granted = { activity: true, workouts: true, heartRate: true, sleep: true, weight: true, workoutDetails: true };
     vi.spyOn(healthSync, "checkHealthAccess").mockResolvedValue(denied);
     let finish: (value: healthSync.HealthAccess) => void = () => {};
     vi.spyOn(healthSync, "requestHealthPermissions").mockReturnValue(new Promise(resolve => { finish = resolve; }));
@@ -77,7 +77,7 @@ describe("HealthConnectCard", () => {
       activity: true,
       workouts: true,
       heartRate: false,
-      sleep: false, weight: false });
+      sleep: false, weight: false, workoutDetails: false });
 
     render(<HealthConnectCard />);
 
@@ -94,7 +94,7 @@ describe("HealthConnectCard", () => {
       activity: true,
       workouts: true,
       heartRate: true,
-      sleep: true, weight: true });
+      sleep: true, weight: true, workoutDetails: true });
 
     render(<HealthConnectCard />);
 
@@ -111,7 +111,7 @@ describe("HealthConnectCard", () => {
       activity: false,
       workouts: false,
       heartRate: false,
-      sleep: false, weight: false });
+      sleep: false, weight: false, workoutDetails: false });
 
     render(<HealthConnectCard />);
 

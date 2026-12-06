@@ -77,9 +77,14 @@ describe("native läsare av serier (GRIM_WORKOUT_SERIES_V1)", () => {
     expect(verify).toContain("GrimWorkoutSeries.kt missing");
   });
 
-  it("begär inga nya Health Connect-behörigheter (kräver annars ny Play-deklaration)", () => {
+  it("begär läsbehörigheterna för fart, watt, kadens och höjdmeter (kräver Play-deklaration), aldrig plats", () => {
     const manifest = readFileSync("scripts/patch-android-manifest.cjs", "utf8");
-    for (const p of ["READ_SPEED", "READ_POWER", "READ_CYCLING_PEDALING_CADENCE"]) expect(manifest).not.toContain(p);
+    for (const p of ["READ_SPEED", "READ_POWER", "READ_CYCLING_PEDALING_CADENCE", "READ_ELEVATION_GAINED"]) expect(manifest).toContain(`android.permission.health.${p}`);
+    expect(manifest).toContain('"android.permission.ACCESS_FINE_LOCATION"');
+    expect(manifest).toContain('tools:node="remove"');
+    const committed = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+    for (const p of ["READ_SPEED", "READ_POWER", "READ_CYCLING_PEDALING_CADENCE", "READ_ELEVATION_GAINED"]) expect(committed).toContain(`android.permission.health.${p}`);
+    expect(committed).not.toMatch(/<uses-permission android:name="android.permission.ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION"\s*\/>/);
   });
 });
 
