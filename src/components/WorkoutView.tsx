@@ -19,6 +19,7 @@ import { validateCardioEntry } from "@/lib/inputValidation";
 import { fuzzyFilterSort, fuzzyScoreMulti } from "@/lib/fuzzySearch";
 import { parseNum } from "@/lib/inputValidation";
 import { useState, useEffect, useCallback, useRef, useMemo, useId, Suspense, type ReactNode, type CSSProperties } from "react";
+import { withImportedCardioFields } from "@/lib/importedCardioFields";
 import { lazyRetry } from "@/lib/lazyRetry";
 import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -4436,7 +4437,8 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
                               // Save to __cond__ logged_weights
                               await updateCompletionWeights(plan.week, plan.day, (existing) => {
                                 const condKey = `__cond__${name}`;
-                                return { ...existing, [condKey]: JSON.stringify(data) };
+                                // Utgå från den senast sparade raden: importerad puls/serie/rutt får aldrig tappas vid redigering.
+                                return { ...existing, [condKey]: JSON.stringify(withImportedCardioFields(data, existing[condKey])) };
                               });
                               // Also update plan details text
                               const infoParts: string[] = [];

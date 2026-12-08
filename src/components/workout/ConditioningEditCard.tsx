@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { Check, ChevronDown, ChevronUp, Gauge, Heart, Info, Mountain, Pencil, Play, Route, Timer, X } from "lucide-react";
 import { importedRoute } from "@/lib/importedRoute";
+import { withImportedCardioFields } from "@/lib/importedCardioFields";
 import IntervalRunner from "@/components/IntervalRunner";
 import { toTitleCase, sanitizePaceInput } from "@/lib/workoutIntervalUtils";
 import { cardioIconFor } from "@/lib/cardioIcons";
@@ -269,7 +270,8 @@ export const ConditioningEditCard = ({ name, lineIndex, planId, planCondTime, pl
       const p = validateNumber(data.pulse, "pulseBpm");
       if (p.error) { toast.error(`Puls: ${p.error}`); return; }
     }
-    await onSave(data);
+    // Importerad puls (kurva, max/min), serie och rutt hör inte till formuläret men ska överleva en redigering.
+    await onSave(withImportedCardioFields(data, savedData));
     setIsEditing(false);
     setShowEmptyWarning(false);
   };
@@ -431,14 +433,14 @@ export const ConditioningEditCard = ({ name, lineIndex, planId, planCondTime, pl
             setDistance(distStr);
             setTempo(res.tempo);
             // Persist with intervals so per-interval stats work
-            await onSave({
+            await onSave(withImportedCardioFields({
               time: String(Math.round(totMin * 100) / 100),
               dist: distStr,
               tempo: res.tempo,
               pulse: pulse.trim() || undefined,
               elev: showElevation && String(elevation).trim() ? String(elevation).trim() : undefined,
               intervals: res.intervals,
-            });
+            }, savedData));
             setIsEditing(false);
           }}
         />
