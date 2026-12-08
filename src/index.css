@@ -200,13 +200,20 @@
   html.native-capacitor {
     /* Keep header clear of the status bar (notch / clock / icons) */
     --grim-header-safe-top: max(env(safe-area-inset-top), 24px);
-    /* Keep bottom safe area so the footer clears the Android navigation bar */
-    --grim-bottom-safe: max(env(safe-area-inset-bottom), 24px);
+    /* Keep bottom safe area so the footer clears the Android navigation bar.
+       Capacitor's SystemBars plugin injects --safe-area-inset-bottom with the
+       inset the WebView really has to clear (0 when the native window already sits
+       above the navigation bar). When it is present we trust it and add NO extra
+       floor: a fixed floor on top of a natively inset WebView double-counted the bar
+       and lifted the bottom navigation 24-48 px off the screen edge.
+       Only without the injected value (older native shells) do we keep the floor. */
+    --grim-bottom-safe: var(--safe-area-inset-bottom, max(env(safe-area-inset-bottom), 24px));
   }
 
   html.native-android {
-    /* Android 16 may report zero CSS safe area even with three-button navigation. */
-    --grim-bottom-safe: max(env(safe-area-inset-bottom), 48px);
+    /* Android 16 may report zero CSS safe area even with three-button navigation,
+       but only fall back to a floor when Capacitor has not told us the real inset. */
+    --grim-bottom-safe: var(--safe-area-inset-bottom, max(env(safe-area-inset-bottom), 48px));
   }
 
   :root {

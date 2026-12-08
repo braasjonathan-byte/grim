@@ -137,7 +137,8 @@ const Index = () => {
     window.addEventListener(MODULES_EVENT, on);
     return () => window.removeEventListener(MODULES_EVENT, on);
   }, []);
-  const bottomSafeInset = "max(env(safe-area-inset-bottom), 16px)";
+  // Samma värde som navigeringsfältets egen utfyllnad, så innehållet aldrig hamnar bakom knapparna.
+  const bottomSafeInset = "var(--grim-bottom-safe, max(env(safe-area-inset-bottom), 16px))";
   // --grim-timer-clearance sätts av MiniTimer när en timer syns, så att den aldrig täcker innehåll.
   const bottomNavOffset = `calc(5.5rem + ${bottomSafeInset} + var(--grim-timer-clearance, 0px))`;
   const [user, setUser] = useState<User | null>(null);
