@@ -63,9 +63,14 @@ export function friendlySourceName(w: Pick<RawHealthWorkout, "sourceName" | "sou
   return app || device || "Hälsoappen";
 }
 
-/** Cykelpass kan skrivas både som BIKING och BIKING_STATIONARY av olika appar – samma pass. */
+/**
+ * Samma aktivitet kan skrivas med olika typ av olika appar: cykling både som BIKING och BIKING_STATIONARY,
+ * löpning både som RUNNING och RUNNING_TREADMILL – det är samma pass.
+ */
 export function workoutFamily(label: string): string {
-  return label === "Spinning" || label === "Cykling" ? "cykel" : label;
+  if (label === "Spinning" || label === "Cykling") return "cykel";
+  if (label === "Löpning" || label === "Löpband") return "löpning";
+  return label;
 }
 
 const startMs = (w: Pick<RawHealthWorkout, "startDate">) => new Date(w.startDate).getTime();
@@ -84,6 +89,16 @@ const grimChannels = ["distance", "speed", "power", "cadence", "hrAfter"] as con
 /** Slår ihop två råpass (t.ex. Tacx: fart/watt/kadens + klocka: puls/kalorier) utan att tappa data. */
 export function mergeRawWorkout(base: RawHealthWorkout, other: RawHealthWorkout): RawHealthWorkout {
   const out: RawHealthWorkout = { ...base };
+  // Passet täcker hela spannet: är den andra appens pass längre ska varken tiden eller pulsen klippas till basens.
+  const s0 = startMs(base), s1 = startMs(other), e0 = endMs(base), e1 = endMs(other);
+  if (Number.isFinite(s1) && (!Number.isFinite(s0) || s1 < s0)) out.startDate = other.startDate;
+  if (Number.isFinite(e1) && (!Number.isFinite(e0) || e1 > e0)) out.endDate = other.endDate;
+  const spanS = (new Date(out.endDate).getTime() - new Date(out.startDate).getTime()) / 1000;
+  if (Number.isFinite(spanS) && spanS > 0) out.duration = spanS;
+  const ref = (w: RawHealthWorkout) => ({ id: w.id, startDate: w.startDate, workoutType: w.workoutType });
+  out.mergedFrom = [...(base.mergedFrom ?? [ref(base)]), ...(other.mergedFrom ?? [ref(other)])];
+  // Kalorier får bara anses kontrollerade om alla ingående pass kontrollerades.
+  out.caloriesChecked = base.caloriesChecked === true && other.caloriesChecked === true;
   const take = <K extends keyof RawHealthWorkout>(k: K) => {
     const cur = out[k];
     const empty = cur == null || (Array.isArray(cur) && cur.length === 0) || (typeof cur === "number" && !(cur > 0));

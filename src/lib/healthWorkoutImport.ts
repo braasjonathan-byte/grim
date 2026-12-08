@@ -6,9 +6,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
 import { buildWorkoutFromAiExercises } from "@/lib/aiWorkoutImport";
 import { healthLog, withTimeout, type HealthWorkout } from "@/lib/healthSync";
-import { HC_META_KEY, healthWorkoutMeta } from "@/lib/healthWorkoutMeta";
+import { HC_META_KEY, healthWorkoutMeta, isIndoorWorkoutType, parseHealthMeta } from "@/lib/healthWorkoutMeta";
+import { overlapShare, workoutFamily } from "@/lib/healthWorkoutData";
+import { getCardioCategory, type CardioCategory } from "@/lib/cardioVisibility";
 import { DAYS, daysBetweenCalendarDates, getMonday, getPlanDayDateValue, parseDateKey, toLocalDateKey, toUtcDateKey } from "@/lib/workoutDayUtils";
-import { notifyWorkoutsChanged, loadWorkoutHistory, fillMissingHealthDistance, fillMissingHealthExtras, fillMissingHealthSeries } from "@/lib/workoutHistory";
+import { notifyWorkoutsChanged, fillMissingHealthDistance, fillMissingHealthExtras, fillMissingHealthSeries, type HealthFillTarget } from "@/lib/workoutHistory";
 
 export const HEALTH_WORKOUT_IMPORTED_EVENT = "grim:health-workout-imported";
 export interface ImportedHealthSession { userId: string; week: number; day: string }
@@ -75,6 +77,39 @@ async function loadPlanContext(userId: string): Promise<PlanContext> {
   }
 }
 
+type ImportedRow = {
+  suffix: string;
+  week: number;
+  day: string;
+  label: string;
+  completion: Record<string, any>;
+};
+
+/**
+ * Hittar raden som redan är importerad för ett pass. Nyckeln kan ha bytts sedan importen (en annan app skrev samma
+ * pass med tidigare start och blev ny «bas»), så passet känns igen på tre sätt, i den här ordningen:
+ *  1. samma nyckel, 2. någon av passets ingående nycklar finns i radens sparade `members`,
+ *  3. radens sparade tidsspann överlappar minst 50 % och aktiviteten är av samma slag.
+ */
+export function matchImportedRow(w: HealthWorkout, rows: ImportedRow[]): ImportedRow | null {
+  const exact = rows.find((r) => r.suffix === w.key);
+  if (exact) return exact;
+  const mine = new Set([w.key, ...(w.memberKeys ?? [])]);
+  const wStart = Date.parse(w.start);
+  const wEnd = Date.parse(w.end);
+  for (const r of rows) {
+    if (mine.has(r.suffix)) return r;
+    const meta = parseHealthMeta(r.completion?.logged_weights?.[HC_META_KEY]);
+    if (!meta) continue;
+    if (meta.members?.some((k) => mine.has(k))) return r;
+    if (meta.startMs && meta.endMs && Number.isFinite(wStart) && Number.isFinite(wEnd) &&
+      workoutFamily(r.label) === workoutFamily(w.label) &&
+      overlapShare({ startDate: new Date(meta.startMs).toISOString(), endDate: new Date(meta.endMs).toISOString() },
+        { startDate: w.start, endDate: w.end }) >= 0.5) return r;
+  }
+  return null;
+}
+
 /** Vilka pass som redan finns i Grim (för att slippa dubbletter). */
 export async function findImportedHealthWorkouts(
   userId: string,
@@ -88,7 +123,7 @@ export async function findImportedHealthWorkouts(
     Promise.all([Promise.resolve(
       supabase
         .from("workout_plans")
-        .select("id,week,day,details")
+        .select("id,week,day,session_name,details")
         .eq("user_id", userId),
     ), Promise.resolve(
       fetchOwnCompletions(userId, { fresh: true }),
@@ -97,28 +132,36 @@ export async function findImportedHealthWorkouts(
     "Ingen kontakt med servern – försök igen.",
   );
   if (error || completionError) throw error || completionError;
+  const plans = data ?? [];
+  // Ett importerat pass är INTE klarmarkerat förrän användaren själv gör det, så en rad räknas som importerad så
+  // fort den finns (oavsett klarmarkering). En planrad ensam är ändå ingen lyckad import: sparandet kan ha fallit.
+  const completionByKey = new Map((completions ?? []).map((c) => [`${c.week}-${c.day}`, c as Record<string, any>]));
+  const doneKeys = new Set((completions ?? []).filter((c) => c.done).map((c) => `${c.week}-${c.day}`));
+  const importedRows: ImportedRow[] = plans
+    .filter((p) => p.day.includes("_hc") && hasRemainingExercise(p.details) && completionByKey.has(`${p.week}-${p.day}`))
+    .map((p) => ({
+      suffix: String(p.day).replace(/^.*_hc/, ""), week: p.week, day: p.day,
+      label: String((p as any).session_name ?? ""), completion: completionByKey.get(`${p.week}-${p.day}`)!,
+    }));
   // A later read may contain distance, pulse, calories or a fuller series than the initial provider sync
   // (a session can be imported before the app/watch has synced all samples to Health Connect).
-  if (workouts.length > 0) {
-    const history = await loadWorkoutHistory(userId);
-    for (const w of workouts) {
-      const session = history.find(s => s.source.kind === "active" && s.day.endsWith(`_hc${w.key}`));
-      if (!session) continue;
-      if (w.series) {
-        try { await fillMissingHealthSeries(userId, session, w.series); } catch (err: any) { healthLog("series fill failed", err?.message); }
-      }
-      try { await fillMissingHealthExtras(userId, session, w); } catch (err: any) { healthLog("extras fill failed", err?.message); }
-      if (w.distanceKm && w.distanceKm > 0) await fillMissingHealthDistance(userId, session, w.distanceKm);
+  const matched = new Map<HealthWorkout, ImportedRow>();
+  for (const w of workouts) {
+    const row = matchImportedRow(w, importedRows);
+    if (!row) continue;
+    matched.set(w, row);
+    const target: HealthFillTarget = { source: { kind: "active", planIds: [] }, week: row.week, day: row.day, completion: row.completion };
+    if (w.series) {
+      try { await fillMissingHealthSeries(userId, target, w.series); } catch (err: any) { healthLog("series fill failed", err?.message); }
     }
+    try { await fillMissingHealthExtras(userId, target, w); } catch (err: any) { healthLog("extras fill failed", err?.message); }
+    if (w.distanceKm && w.distanceKm > 0) await fillMissingHealthDistance(userId, target, w.distanceKm);
   }
-  const doneKeys = new Set((completions ?? []).filter((c) => c.done).map((c) => `${c.week}-${c.day}`));
-  // A plan row alone is not a successful import: completion may have failed.
-  const imported = importedKeysFromRows((data ?? []).filter((p) => p.day.includes("_hc") && doneKeys.has(`${p.week}-${p.day}`)), workouts);
-  if (imported.size === 0) return imported;
+  if (matched.size === 0) return new Set();
   const plan = knownPlan === undefined ? await loadPlanContext(userId) : knownPlan;
   // A failed replacement remains retryable after app restart / focus refresh too.
-  return new Set(workouts.filter((w) => imported.has(healthWorkoutDayKey(w)) &&
-    unfinishedPlannedIds(data ?? [], doneKeys, w, plan).length === 0).map(healthWorkoutDayKey));
+  return new Set([...matched.keys()].filter((w) =>
+    unfinishedPlannedIds(plans, doneKeys, w, plan).length === 0).map(healthWorkoutDayKey));
 }
 
 /** Ett import räknas bara om raden fortfarande har en övning kvar i träningskortet. */
@@ -168,18 +211,42 @@ export async function cleanupHealthImportDetails(userId: string): Promise<number
 
 export type ImportResult = { imported: number; skipped: number; failed: number; successfulKeys: string[] };
 
+/** Importerade aktiviteter vars planerade motsvarighet får ersättas. Allt annat (styrka, yoga, …) lämnas alltid ifred. */
+const LABEL_CARDIO_CATEGORY: Record<string, CardioCategory> = {
+  Löpning: "löpning", Löpband: "löpning", Cykling: "cykling", Spinning: "cykling", Simning: "simning",
+  Rodd: "rodd", Promenad: "promenad", Vandring: "promenad", Crosstrainer: "trapp", Trappmaskin: "trapp",
+};
+
+/**
+ * Är den planerade raden samma slags pass som det importerade? Bara då får importen ersätta den.
+ * Försiktig regel: HELA planen måste vara konditionsrader av samma slag. Ett styrkepass, ett blandat pass eller något
+ * som inte går att känna igen behålls – hellre en dubblett som användaren kan ta bort än ett pass som försvinner.
+ */
+export function plannedMatchesImported(
+  p: { session_name?: string | null; details?: string | null },
+  w: Pick<HealthWorkout, "label">,
+): boolean {
+  const wanted = LABEL_CARDIO_CATEGORY[w.label];
+  if (!wanted) return false;
+  const lines = String(p.details ?? "").split(/[;\n]/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return getCardioCategory(p.session_name) === wanted;
+  return lines.every((l) => getCardioCategory(l) === wanted);
+}
+
 function unfinishedPlannedIds(
-  plans: { id: string; week: number; day: string }[], completed: Set<string>, w: HealthWorkout, plan: PlanContext,
+  plans: { id: string; week: number; day: string; session_name?: string | null; details?: string | null }[],
+  completed: Set<string>, w: HealthWorkout, plan: PlanContext,
 ): string[] {
   const dateKey = healthWorkoutLocalDate(w);
   return plans.filter((p) => {
     if (p.day.includes("_hc") || completed.has(`${p.week}-${p.day}`)) return false;
+    if (!plannedMatchesImported(p, w)) return false;
     const date = p.week === 0 ? parseDateKey(p.day) : getPlanDayDateValue(plan?.planStartDate ?? null, p.week, p.day);
     return date && toUtcDateKey(date) === dateKey;
   }).map((p) => p.id);
 }
 
-/** Only remove unfinished non-HC sessions on the actual local calendar date.
+/** Only remove unfinished, MATCHING-type, non-HC sessions on the actual local calendar date.
  * Called AFTER both HC writes succeed, including on retries of a completed import.
  */
 async function removeUnfinishedPlannedWorkouts(userId: string, w: HealthWorkout, plan: PlanContext) {
@@ -241,7 +308,7 @@ export async function importHealthWorkouts(
         distance_km: w.distanceKm,
         pulse: w.avgHeartRate,
         // Höjdmeter hör inte hemma i ett inomhuspass (ingen stigning på en trainer).
-        elevation_gain_m: /station|indoor|spinning/i.test(w.type) ? null : w.elevationGainedM,
+        elevation_gain_m: isIndoorWorkoutType(w.type) ? null : w.elevationGainedM,
       },
     ]);
 
@@ -268,6 +335,10 @@ export async function importHealthWorkouts(
     }
     const meta = healthWorkoutMeta(w);
     if (meta) loggedWeights[HC_META_KEY] = meta;
+    // En import klarmarkeras aldrig åt användaren: byggaren märker konditionsraden som klar – det tas bort här.
+    const withoutDoneMarks = () => {
+      for (const k of Object.keys(loggedWeights)) if (k.startsWith("__cond_done__")) delete loggedWeights[k];
+    };
 
     try {
       // Retry the existing HC identity even if plan context changed after a
@@ -279,6 +350,16 @@ export async function importHealthWorkouts(
       if (lookupError) throw lookupError;
       const slot = partialRows?.find((p) => p.week === week && p.day === day) ?? partialRows?.[0];
       if (slot) { week = slot.week; day = slot.day; }
+      // Halvskriven import som körs om: har användaren redan hunnit klarmarkera passet ska det förbli klarmarkerat.
+      let alreadyDone = false;
+      if (slot) {
+        const { data: prev } = await withTimeout(
+          Promise.resolve(supabase.from("workout_completions").select("done").eq("user_id", userId).eq("week", week).eq("day", day).maybeSingle()),
+          DB_TIMEOUT_MS, "Ingen kontakt med servern – försök igen.",
+        );
+        alreadyDone = !!(prev as { done?: boolean } | null)?.done;
+      }
+      if (!alreadyDone) withoutDoneMarks();
       const { error: planError } = await withTimeout(
         Promise.resolve(
           supabase.from("workout_plans").upsert({
@@ -306,7 +387,8 @@ export async function importHealthWorkouts(
               user_id: userId,
               week,
               day,
-              done: true,
+              // Inte klarmarkerat: användaren bockar själv av passet i Träning.
+              done: alreadyDone,
               skipped: false,
               logged_weights: loggedWeights as never,
               logged_distance_km: w.distanceKm,
@@ -328,9 +410,7 @@ export async function importHealthWorkouts(
       imported += 1;
       successfulKeys.push(key);
       seen.add(key);
-      window.dispatchEvent(new CustomEvent<ImportedHealthSession>(HEALTH_WORKOUT_IMPORTED_EVENT, {
-        detail: { userId, week, day },
-      }));
+      // Ingen delning efter importen: passet är inte klarmarkerat. Delningsfrågan kommer när användaren klarmarkerar det.
     } catch (err: any) {
       healthLog("import failed", err?.message);
       failed += 1;

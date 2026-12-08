@@ -1,5 +1,5 @@
 import type { HealthWorkout } from "@/lib/healthSync";
-import { HC_META_KEY, healthMetaFromWorkout, parseHealthMeta } from "@/lib/healthWorkoutMeta";
+import { HC_META_KEY, healthMetaFromWorkout, isIndoorWorkoutType, mergeMemberKeys, parseHealthMeta } from "@/lib/healthWorkoutMeta";
 
 type Completion = { logged_distance_km?: unknown; logged_pulse?: unknown; logged_weights?: unknown };
 export type HealthExtrasPatch = {
@@ -37,8 +37,16 @@ export function missingHealthExtrasPatch(completion: Completion, w: HealthWorkou
   const patch: HealthExtrasPatch = { logged_weights: weights };
 
   const oldMeta = parseHealthMeta(weights[HC_META_KEY]) ?? {};
-  const newMeta = { ...oldMeta, ...healthMetaFromWorkout(w) };
-  if (w.nativeV2) {
+  const fresh = healthMetaFromWorkout(w);
+  const newMeta = { ...oldMeta, ...fresh };
+  // Identiteten växer: nycklar från fler appar läggs till, de gamla tas aldrig bort.
+  const members = mergeMemberKeys(oldMeta.members, fresh.members);
+  if (members.length) newMeta.members = members;
+  // Ett inomhuspass har ingen stigning – rensa även värden som sparades innan regeln gällde.
+  if (isIndoorWorkoutType(w.type)) delete newMeta.elev;
+  // Sparade kalorier tas bara bort när appen BEKRÄFTAR att kalorierna lästes (behörighet finns, ingen läsning föll).
+  // Annars kan ett läsfel eller en indragen behörighet radera riktiga värden.
+  if (w.nativeV2 && w.caloriesChecked === true) {
     if (!w.calories) delete newMeta.kcal;
     if (!w.activeCalories || w.activeCalories === w.calories) delete newMeta.activeKcal;
   }
@@ -68,7 +76,7 @@ export function missingHealthExtrasPatch(completion: Completion, w: HealthWorkou
   fill("pulseMax", w.maxHeartRate);
   fill("pulseMin", w.minHeartRate);
   if (!isSwim) fill("dist", w.distanceKm);
-  if (!/station|indoor|spinning/i.test(w.type)) fill("elev", w.elevationGainedM);
+  if (!isIndoorWorkoutType(w.type)) fill("elev", w.elevationGainedM);
   if (condChanged) weights[key] = JSON.stringify(cond);
 
   if (!(Number(completion.logged_pulse) > 0) && w.avgHeartRate) {

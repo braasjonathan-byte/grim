@@ -135,8 +135,14 @@ const removeSocialPost = async (userId: string, s: HistorySession) => {
   await q;
 };
 
+/**
+ * Det som behövs för att komplettera en redan importerad Health Connect-rad. En import är inte klarmarkerad
+ * förrän användaren själv gör det, så raden finns inte alltid i historiken – den hämtas direkt ur completions.
+ */
+export type HealthFillTarget = Pick<HistorySession, "source" | "week" | "day" | "completion">;
+
 /** Repair an existing active Health import, never recreate or republish it. */
-export async function fillMissingHealthDistance(userId: string, s: HistorySession, km: number | null): Promise<boolean> {
+export async function fillMissingHealthDistance(userId: string, s: HealthFillTarget, km: number | null): Promise<boolean> {
   if (s.source.kind !== "active" || !/_hc[a-z0-9]+$/i.test(s.day)) return false;
   const patch = missingHealthDistancePatch(s.completion, km);
   if (!patch) return false;
@@ -160,7 +166,7 @@ export async function fillMissingHealthDistance(userId: string, s: HistorySessio
  * Complete an existing active Health import with data that had not synced yet when it was imported
  * (pulse, calories, distance, power/cadence summary). Never overwrites edited cardio values.
  */
-export async function fillMissingHealthExtras(userId: string, s: HistorySession, w: HealthWorkout): Promise<boolean> {
+export async function fillMissingHealthExtras(userId: string, s: HealthFillTarget, w: HealthWorkout): Promise<boolean> {
   if (s.source.kind !== "active" || !/_hc[a-z0-9]+$/i.test(s.day)) return false;
   const patch = missingHealthExtrasPatch(s.completion, w);
   if (!patch) return false;
@@ -175,7 +181,7 @@ export async function fillMissingHealthExtras(userId: string, s: HistorySession,
 }
 
 /** Add the full pulse/distance series to an existing active Health import (never recreate or republish it). */
-export async function fillMissingHealthSeries(userId: string, s: HistorySession, series: WorkoutSeries | null | undefined): Promise<boolean> {
+export async function fillMissingHealthSeries(userId: string, s: HealthFillTarget, series: WorkoutSeries | null | undefined): Promise<boolean> {
   if (s.source.kind !== "active" || !/_hc[a-z0-9]+$/i.test(s.day)) return false;
   const patch = missingHealthSeriesPatch(s.completion, series);
   if (!patch) return false;

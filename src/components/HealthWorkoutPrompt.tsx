@@ -84,8 +84,11 @@ const HealthWorkoutPrompt = ({ userId, preview = false }: { userId: string; prev
         if (cancelled || list.length === 0) return;
         const imported = await findImportedHealthWorkouts(userId, list);
         const dismissed = loadDismissed(userId);
+        // Svarade användaren «Nej tack» på passet medan en annan app var bas, ska det inte komma tillbaka under ny nyckel.
+        const wasDismissed = (w: HealthWorkout) => dismissed.has(healthWorkoutDayKey(w)) ||
+          (w.memberKeys ?? []).some((k) => [...dismissed].some((d) => d.endsWith(`_hc${k}`)));
         const fresh = list.filter(
-          (w) => !isShortWalk(w) && !imported.has(healthWorkoutDayKey(w)) && !dismissed.has(healthWorkoutDayKey(w)),
+          (w) => !isShortWalk(w) && !imported.has(healthWorkoutDayKey(w)) && !wasDismissed(w),
         );
         if (cancelled) return;
         setPending(fresh);
@@ -134,7 +137,7 @@ const HealthWorkoutPrompt = ({ userId, preview = false }: { userId: string; prev
 
   const confirm = useCallback(async () => {
     if (preview) {
-      toast.success("Passet registrerat i Grim");
+      toast.success("Passet importerat – klarmarkera det i Träning när du vill");
       setOpen(false);
       return;
     }
@@ -143,7 +146,7 @@ const HealthWorkoutPrompt = ({ userId, preview = false }: { userId: string; prev
       const res = await importHealthWorkouts(userId, pending);
       const succeeded = new Set(res.successfulKeys);
       if (succeeded.size > 0) {
-        toast.success(succeeded.size === 1 ? "Passet registrerat i Grim" : `${succeeded.size} pass registrerade i Grim`);
+        toast.success(succeeded.size === 1 ? "Passet importerat – klarmarkera det i Träning när du vill" : `${succeeded.size} pass importerade – klarmarkera dem i Träning när du vill`);
         const dismissed = loadDismissed(userId);
         succeeded.forEach((key) => dismissed.add(key));
         saveDismissed(userId, dismissed);
@@ -175,7 +178,7 @@ const HealthWorkoutPrompt = ({ userId, preview = false }: { userId: string; prev
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-2">
-              <p>{sourceName} har synkat ett nytt pass. Vill du registrera det i Grim?</p>
+              <p>{sourceName} har synkat ett nytt pass. Vill du lägga in det i Grim? Det läggs som ej klarmarkerat tills du bockar av det.</p>
               <ul className="space-y-1 text-sm">
                 {pending.slice(0, 5).map((w) => {
                   const info = [

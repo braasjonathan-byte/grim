@@ -166,12 +166,16 @@ object GrimWorkoutImport {
         // Calories: real records only, never the aggregate (see class comment).
         var active: Double? = null
         var total: Double? = null
+        // caloriesChecked: true bara när minst en kaloribehörighet finns och ingen läsning föll. Appen får annars inte
+        // tolka «inga kalorier» som sanning och ta bort redan sparade värden (indragen behörighet, tillfälligt läsfel).
+        var caloriesFailed = false
         if (granted.contains(PERM_ACTIVE)) {
             try {
                 val recs = readAll(client, ActiveCaloriesBurnedRecord::class, range)
                     .map { Interval(it.metadata.dataOrigin.packageName, it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.energy.inKilocalories) }
                 active = prorated(recs, startMs, endMs, ownOrigin, true)?.first
             } catch (e: Exception) {
+                caloriesFailed = true
                 result.put("activeCaloriesError", e.message ?: e.javaClass.simpleName)
             }
         }
@@ -181,9 +185,11 @@ object GrimWorkoutImport {
                     .map { Interval(it.metadata.dataOrigin.packageName, it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.energy.inKilocalories) }
                 total = prorated(recs, startMs, endMs, ownOrigin, true)?.first
             } catch (e: Exception) {
+                caloriesFailed = true
                 result.put("totalCaloriesError", e.message ?: e.javaClass.simpleName)
             }
         }
+        result.put("caloriesChecked", !caloriesFailed && (granted.contains(PERM_ACTIVE) || granted.contains(PERM_TOTAL)))
         active?.let { result.put("activeCalories", Math.round(it).toDouble()) }
         total?.let { result.put("totalCalories", Math.round(it).toDouble()) }
         // "calories" keeps its old meaning (one number per workout): total when the source wrote it, else active.

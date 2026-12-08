@@ -23,7 +23,21 @@ export type HealthMeta = {
   maxKmh?: number;
   laps?: number;
   segments?: number;
+  /** Inomhuspass (trainer/spinning): ingen stigning att visa. */
+  indoor?: boolean;
+  /** Passets spann i Health Connect (epoch ms) – används för att känna igen samma pass om dess nyckel byts. */
+  startMs?: number;
+  endMs?: number;
+  /** Nycklar för alla Health Connect-pass som ingår (kan växa när fler appar skriver samma pass). */
+  members?: string[];
 };
+
+/** Inomhuspass (stationär cykel/spinning/«indoor») har ingen höjdmeter. Samma regel överallt. */
+export const isIndoorWorkoutType = (type: string | null | undefined): boolean => /station|indoor|spinning/i.test(type ?? "");
+
+const MAX_MEMBERS = 8;
+export const mergeMemberKeys = (...lists: Array<readonly string[] | undefined>): string[] =>
+  [...new Set(lists.flatMap((l) => l ?? []).filter((k) => typeof k === "string" && k.length > 0 && k.length <= 40))].slice(0, MAX_MEMBERS);
 
 const num = (v: number | null | undefined): number | undefined => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
 
@@ -38,7 +52,15 @@ export function healthMetaFromWorkout(w: HealthWorkout): HealthMeta {
   set("source", w.source || undefined);
   set("title", w.title?.trim() || undefined);
   set("notes", w.notes?.trim() || undefined);
-  set("elev", num(w.elevationGainedM));
+  const indoor = isIndoorWorkoutType(w.type);
+  // Höjdmeter hör inte hemma i ett inomhuspass (ingen stigning på en trainer).
+  set("elev", indoor ? undefined : num(w.elevationGainedM));
+  if (indoor) m.indoor = true;
+  const sMs = Date.parse(w.start), eMs = Date.parse(w.end);
+  set("startMs", Number.isFinite(sMs) ? sMs : undefined);
+  set("endMs", Number.isFinite(eMs) ? eMs : undefined);
+  const members = mergeMemberKeys([w.key], w.memberKeys);
+  if (members.length) m.members = members;
   set("avgW", num(w.avgPowerW));
   set("maxW", num(w.maxPowerW));
   set("avgRpm", num(w.avgCadenceRpm));
@@ -61,12 +83,17 @@ export function parseHealthMeta(raw: unknown): HealthMeta | null {
   if (!obj || typeof obj !== "object") return null;
   const o = obj as Record<string, unknown>;
   const out: HealthMeta = {};
-  for (const k of ["kcal", "activeKcal", "maxPulse", "steps", "elev", "avgW", "maxW", "avgRpm", "maxRpm", "avgKmh", "maxKmh", "laps", "segments"] as const) {
+  for (const k of ["kcal", "activeKcal", "maxPulse", "steps", "elev", "avgW", "maxW", "avgRpm", "maxRpm", "avgKmh", "maxKmh", "laps", "segments", "startMs", "endMs"] as const) {
     const v = Number(o[k]);
     if (Number.isFinite(v) && v > 0) out[k] = v;
   }
   for (const k of ["source", "title", "notes"] as const) {
     if (typeof o[k] === "string" && (o[k] as string).trim()) out[k] = (o[k] as string).trim().slice(0, 500);
+  }
+  if (o.indoor === true) out.indoor = true;
+  if (Array.isArray(o.members)) {
+    const members = mergeMemberKeys(o.members.filter((k): k is string => typeof k === "string"));
+    if (members.length) out.members = members;
   }
   return Object.keys(out).length ? out : null;
 }

@@ -5,7 +5,7 @@ import { toRoutePoints, type RoutePoint } from "@/lib/importedRoute";
 import { buildWorkoutSeries, seriesRichness, type WorkoutSeries } from "@/lib/workoutSeries";
 import {
   clipHeartRate, friendlySourceName, mergeOverlappingRawWorkouts, pickWorkoutCalories,
-  stepsRelevantFor, summarizeSeriesChannels,
+  stepsRelevantFor, summarizeSeriesChannels, workoutFamily,
 } from "@/lib/healthWorkoutData";
 
 export type HealthDay = {
@@ -210,6 +210,13 @@ export type RawHealthWorkout = {
   notes?: string;
   /** HC-kod för aktivitetstypen (9 = BIKING_STATIONARY). */
   exerciseTypeCode?: number;
+  /**
+   * Ny APK: true när kalorierna faktiskt gick att läsa (behörighet finns och ingen läsning föll). Saknas den får appen
+   * aldrig dra slutsatsen «inga kalorier» och ta bort redan sparade värden.
+   */
+  caloriesChecked?: boolean;
+  /** Sätts när flera appars pass slagits ihop: vilka råpass som ingår (för stabil identitet). */
+  mergedFrom?: Array<Pick<RawHealthWorkout, "id" | "startDate" | "workoutType">>;
   elevationGainedM?: number;
   /** [startMs, slutMs, segmenttyp, repetitioner] */
   segments?: [number, number, number, number][];
@@ -1155,6 +1162,10 @@ export type HealthWorkout = {
   segmentCount?: number | null;
   /** True när passet lästs av en APK med GRIM_WORKOUT_IMPORT_V2 (kalorier ur riktiga poster). */
   nativeV2?: boolean;
+  /** True när APK:n bekräftar att kalorierna lästes utan fel (annars tas inga sparade kalorier bort). */
+  caloriesChecked?: boolean;
+  /** Nycklar för alla råpass som ingår (även när en annan app senare blir bas), så samma pass inte importeras två gånger. */
+  memberKeys?: string[];
 };
 
 const WORKOUT_LABELS: Array<[RegExp, string]> = [
@@ -1237,7 +1248,7 @@ export function dedupeWorkouts(list: HealthWorkout[]): HealthWorkout[] {
     const aStart = new Date(w.start).getTime();
     const aEnd = new Date(w.end).getTime();
     const index = kept.findIndex((k) => {
-      if (k.label !== w.label) return false;
+      if (workoutFamily(k.label) !== workoutFamily(w.label)) return false;
       const bStart = new Date(k.start).getTime();
       const bEnd = new Date(k.end).getTime();
       const overlap = Math.min(aEnd, bEnd) - Math.max(aStart, bStart);
@@ -1336,6 +1347,8 @@ export async function readHealthWorkouts(days = 30, opts: { includeRoute?: boole
         lapCount: w.laps?.length || null,
         segmentCount: w.segments?.length || null,
         nativeV2: w.exerciseTypeCode !== undefined,
+        caloriesChecked: w.caloriesChecked === true,
+        memberKeys: [...new Set([workoutKey(w), ...(w.mergedFrom ?? []).map(workoutKey)])],
       } satisfies HealthWorkout;
     });
   // GRIM_HC_WRITE: pass som Grim själv skrivit ska inte importeras tillbaka (loop).

@@ -17,7 +17,7 @@ import {
   dedupeWorkouts, type HealthWorkout, type RawHealthWorkout,
 } from "@/lib/healthSync";
 import {
-  clipHeartRate, friendlySourceName, mergeOverlappingRawWorkouts, pickWorkoutCalories, stepsRelevantFor, summarizeSeriesChannels,
+  clipHeartRate, friendlySourceName, mergeOverlappingRawWorkouts, pickWorkoutCalories, stepsRelevantFor, summarizeSeriesChannels, workoutFamily,
 } from "@/lib/healthWorkoutData";
 import { HC_META_KEY, healthMetaFromWorkout, parseHealthMeta } from "@/lib/healthWorkoutMeta";
 import { missingHealthExtrasPatch } from "@/lib/healthWorkoutExtras";
@@ -195,7 +195,7 @@ describe("HC-metadata och komplettering av redan importerade pass", () => {
   });
 
   it("kompletterar puls, watt/kadens-metadata och logged_distance_km utan att röra redigerade värden", () => {
-    const patch = missingHealthExtrasPatch(before(), workout({ distanceKm: 70.2, calories: null, activeCalories: null }))!;
+    const patch = missingHealthExtrasPatch(before(), workout({ distanceKm: 70.2, calories: null, activeCalories: null, caloriesChecked: true }))!;
     expect(patch).not.toBeNull();
     expect(patch.logged_distance_km).toBe(70.16); // fanns bara i kortet, inte i kolumnen som statistiken läser
     expect(patch.logged_pulse).toBe(143);
@@ -336,5 +336,117 @@ describe("integritetspolicyn nämner allt som läses från Health Connect", () =
       expect(policy, m[1]).toContain(wanted[m[1]]);
     }
     expect(policy).toContain("titel, anteckningar, segment och varv");
+  });
+});
+
+describe("Ihopslagna pass: tidsspann, identitet, löpband och inomhusstigning", () => {
+  /** Klockans pass är längre än Tacx-passet (startar 10 s senare, slutar 10 min efter). */
+  const longerWatch = (): RawHealthWorkout => ({
+    id: "watch-long", startDate: iso(10), endDate: iso(4200), workoutType: "BIKING", exerciseTypeCode: 8,
+    sourceName: "Galaxy Watch", sourceBundleId: "com.sec.android.app.shealth", duration: 4190, calories: 700, totalCalories: 700,
+    heartRate: [
+      ...Array.from({ length: 600 }, (_, i) => ({ timestamp: iso(10 + i * 6), bpm: 140 })),
+      ...Array.from({ length: 100 }, (_, i) => ({ timestamp: iso(3610 + i * 5), bpm: 190 })), // efter Tacx-passets slut
+    ],
+  });
+
+  it("ett längre pass från en annan app ger hela tiden och hela pulsen – inget klipps till basens slut", async () => {
+    native.queryWorkouts.mockResolvedValue({ workouts: [tacx({ heartRate: undefined }), longerWatch()] });
+    const [w] = await readHealthWorkouts(30);
+    expect(w.start).toBe(START);
+    expect(w.end).toBe(iso(4200));
+    expect(w.minutes).toBe(70);
+    expect(w.maxHeartRate).toBe(190); // pulsen efter Tacx-passets slut klipptes bort förut
+    expect(w.series?.hr.filter((x) => x != null && x >= 185).length).toBeGreaterThan(0);
+    const merged = mergeOverlappingRawWorkouts([tacx(), longerWatch()], (t) => (/BIK/.test(t) ? "Cykling" : t));
+    expect(merged).toHaveLength(1);
+    expect(merged[0].endDate).toBe(iso(4200));
+    expect(merged[0].startDate).toBe(START);
+  });
+
+  it("tidsspannet ändrar inte passets nyckel", async () => {
+    native.queryWorkouts.mockResolvedValue({ workouts: [tacx()] });
+    const [alone] = await readHealthWorkouts(30);
+    native.queryWorkouts.mockResolvedValue({ workouts: [tacx({ heartRate: undefined }), longerWatch()] });
+    const [merged] = await readHealthWorkouts(30);
+    expect(merged.key).toBe(alone.key);
+  });
+
+  it("ihopslagna pass bär med sig alla ingående nycklar så att samma pass känns igen om basen byts", async () => {
+    native.queryWorkouts.mockResolvedValue({ workouts: [tacx({ heartRate: undefined }), longerWatch()] });
+    const [w] = await readHealthWorkouts(30);
+    native.queryWorkouts.mockResolvedValue({ workouts: [longerWatch()] });
+    const [watchOnly] = await readHealthWorkouts(30);
+    expect(w.memberKeys).toEqual(expect.arrayContaining([w.key, watchOnly.key]));
+    expect(healthMetaFromWorkout(w).members).toEqual(expect.arrayContaining([w.key, watchOnly.key]));
+    expect(healthMetaFromWorkout(w).startMs).toBe(Date.parse(START));
+    expect(parseHealthMeta(JSON.stringify(healthMetaFromWorkout(w)))?.members).toEqual(healthMetaFromWorkout(w).members);
+  });
+
+  it("sparade kalorier tas bara bort när appen bekräftar att kalorierna lästes", () => {
+    const base = (): HealthWorkout => ({
+      key: "k", start: START, end: iso(3600), type: "BIKING_STATIONARY", label: "Spinning", source: "Tacx", minutes: 60,
+      distanceKm: 32.5, calories: null, activeCalories: null, totalCalories: null, steps: null, avgHeartRate: 143, maxHeartRate: 184, nativeV2: true,
+    });
+    const completion = () => ({
+      logged_distance_km: 32.5, logged_pulse: 143,
+      logged_weights: {
+        [HC_META_KEY]: JSON.stringify({ kcal: 520, activeKcal: 480, source: "Tacx" }),
+        "__cond__Spinning": JSON.stringify({ time: "60", dist: "32.5", pulse: "143" }),
+      },
+    });
+    const kept = missingHealthExtrasPatch(completion(), { ...base(), caloriesChecked: false });
+    const keptMeta = kept ? JSON.parse(String(kept.logged_weights[HC_META_KEY])) : { kcal: 520, activeKcal: 480 };
+    expect(keptMeta.kcal).toBe(520); // läsfel eller indragen behörighet: ingenting raderas
+    expect(keptMeta.activeKcal).toBe(480);
+    const unknown = missingHealthExtrasPatch(completion(), base()); // äldre APK utan flaggan
+    expect(unknown ? JSON.parse(String(unknown.logged_weights[HC_META_KEY])).kcal : 520).toBe(520);
+    const confirmed = missingHealthExtrasPatch(completion(), { ...base(), caloriesChecked: true })!;
+    expect(JSON.parse(String(confirmed.logged_weights[HC_META_KEY])).kcal).toBeUndefined(); // bekräftat: inga poster finns
+  });
+
+  it("ihopslagna pass är bara «kontrollerade» om alla ingående pass var det, och APK:n skickar flaggan", () => {
+    const merged = mergeOverlappingRawWorkouts([tacx({ caloriesChecked: true }), longerWatch()], () => "Cykling");
+    expect(merged[0].caloriesChecked).toBe(false);
+    const both = mergeOverlappingRawWorkouts([tacx({ caloriesChecked: true }), { ...longerWatch(), caloriesChecked: true }], () => "Cykling");
+    expect(both[0].caloriesChecked).toBe(true);
+    const kt = readFileSync("scripts/android/GrimWorkoutImport.kt", "utf8");
+    expect(kt).toContain('result.put("caloriesChecked"');
+    expect(kt).toMatch(/caloriesFailed = true[\s\S]*activeCaloriesError/);
+    expect(kt).toMatch(/caloriesFailed = true[\s\S]*totalCaloriesError/);
+  });
+
+  it("inomhuspass visar ingen stigning – varken nya, äldre sparade eller uppfräschade", () => {
+    const indoor: HealthWorkout = {
+      key: "k", start: START, end: iso(3600), type: "BIKING_STATIONARY", label: "Spinning", source: "Tacx", minutes: 60,
+      distanceKm: 30, calories: 500, steps: null, avgHeartRate: 140, maxHeartRate: 170, elevationGainedM: 85, nativeV2: true, caloriesChecked: true,
+    } as HealthWorkout;
+    const meta = healthMetaFromWorkout(indoor);
+    expect(meta.elev).toBeUndefined();
+    expect(meta.indoor).toBe(true);
+    expect(healthSummaryRows({ elev: 85, indoor: true, kcal: 500 }).map((r) => r.label)).not.toContain("Stigning");
+    expect(healthSummaryRows({ elev: 85, kcal: 500 }).map((r) => r.label)).toContain("Stigning"); // utomhus visas den
+    // äldre sparad rad med stigning i metadatan rensas vid nästa komplettering
+    const old = { logged_weights: { [HC_META_KEY]: JSON.stringify({ elev: 85, kcal: 500 }), "__cond__Spinning": JSON.stringify({ time: "60", dist: "30" }) } };
+    const patch = missingHealthExtrasPatch(old, indoor)!;
+    expect(JSON.parse(String(patch.logged_weights[HC_META_KEY])).elev).toBeUndefined();
+  });
+
+  it("löpning och löpband från olika appar blir ETT pass", async () => {
+    const run = (over: Partial<RawHealthWorkout>): RawHealthWorkout => ({
+      id: "r1", startDate: START, endDate: iso(1800), workoutType: "RUNNING", exerciseTypeCode: 56,
+      sourceName: "Galaxy Watch", sourceBundleId: "com.sec.android.app.shealth", duration: 1800, calories: 300, ...over,
+    });
+    native.queryWorkouts.mockResolvedValue({ workouts: [
+      run({}), run({ id: "r2", startDate: iso(20), endDate: iso(1790), workoutType: "RUNNING_TREADMILL", exerciseTypeCode: 57, sourceBundleId: "com.example.treadmill", distance: 5000 }),
+    ] });
+    const list = await readHealthWorkouts(30);
+    expect(list).toHaveLength(1);
+    expect(list[0].distanceKm).toBe(5); // löpbandets distans togs med
+    expect(workoutFamily("Löpband")).toBe(workoutFamily("Löpning"));
+    expect(workoutFamily("Löpning")).not.toBe(workoutFamily("Promenad"));
+    const mk = (label: string, key: string): HealthWorkout => ({ key, start: START, end: iso(1800), type: "x", label, source: "s", minutes: 30, distanceKm: 5, calories: null, steps: null, avgHeartRate: null, maxHeartRate: null });
+    expect(dedupeWorkouts([mk("Löpning", "a"), mk("Löpband", "b")])).toHaveLength(1);
+    expect(dedupeWorkouts([mk("Löpning", "a"), mk("Promenad", "b")])).toHaveLength(2);
   });
 });
