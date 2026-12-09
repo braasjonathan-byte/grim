@@ -3,7 +3,7 @@
 ## Flöde
 1. Planmenyn (`PlanPicker`) visar "🤖 AI-tränaren". Icke-medlemmar ser kortet låst med förklaring.
 2. `AiCoachPlanner`: chattintervju (`ai-coach` action `interview`) tills AI:n har mål, erfarenhet, träningstyp, veckodagar, passlängd, utrustning, skador, preferenser och (vid lopp) datum/distans. Historiken skickas som kort text (`buildHistoryContext`).
-3. `generate`: AI:n bygger planen med strikt JSON-schema (`PLAN_SCHEMA`), servern validerar (`validateAiPlan`, ett nytt försök vid fel), appen kopplar övningar till katalogen och validerar igen.
+3. `generate`: AI:n skriver bara en kompakt MALL (faser, några passmallar, progression, var avlastnings- och testveckor ligger; `TEMPLATE_SCHEMA` i `_shared/aiCoachTemplate.ts`). Koden expanderar mallen deterministiskt till hela veckor (`expandTemplate`), servern validerar (`validateAiPlan`, ett nytt försök vid fel), appen kopplar övningar till katalogen och validerar igen. Mallen är ~5–10 gånger kortare än en full plan, så bygget går på ungefär en halv minut i stället för två.
 4. Förhandsvisning med motivering per pass och övning → "Godkänn och spara" (`saveApprovedPlan`).
 
 ## Veckojustering

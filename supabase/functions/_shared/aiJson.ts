@@ -12,6 +12,10 @@ export async function aiJson<T>(opts: {
   schemaName: string;
   schema: Record<string, unknown>;
   signal?: AbortSignal;
+  /** Lägre = snabbare svar. Standard "low". */
+  effort?: "minimal" | "low" | "medium";
+  /** Utan resonemangssammanfattning går svaret något snabbare. Standard true. */
+  reasoningSummary?: boolean;
 }): Promise<T> {
   const key = Deno.env.get("LOVABLE_API_KEY");
   if (!key) throw new AiError(500, "AI ej konfigurerad");
@@ -25,7 +29,7 @@ export async function aiJson<T>(opts: {
       input: opts.input,
       stream: true,
       store: false,
-      reasoning: { effort: "low", summary: "auto" },
+      reasoning: opts.reasoningSummary === false ? { effort: opts.effort ?? "low" } : { effort: opts.effort ?? "low", summary: "auto" },
       include: ["reasoning.encrypted_content"],
       text: { format: { type: "json_schema", name: opts.schemaName, strict: true, schema: opts.schema } },
     }),

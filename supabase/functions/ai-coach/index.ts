@@ -4,19 +4,17 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { aiJson, AiError } from "../_shared/aiJson.ts";
 import { keepaliveJsonResponse } from "../_shared/keepaliveJson.ts";
+import { TEMPLATE_SCHEMA, buildPlanFromTemplate } from "../_shared/aiCoachTemplate.ts";
 import {
   INTERVIEW_SCHEMA,
   LIMITS,
   type CoachProfile,
-  PLAN_SCHEMA,
   SUMMARY_SCHEMA,
   WEEKDAYS,
   acceptCoachText,
   fallbackCoachText,
   hasCoachAccess,
   repairProfile,
-  repairAiPlan,
-  validateAiPlan,
   validateProfile,
   validateSummaryFacts,
 } from "../_shared/aiCoachCore.ts";
@@ -57,19 +55,20 @@ När du vet allt: sätt done=true, sammanfatta kort i reply vad du har förståt
 
 const PLAN_INSTRUCTIONS = `${COACH_TONE}
 
-Bygg en personlig träningsplan som strikt JSON enligt schemat.
+Bygg en personlig träningsplan som en KOMPAKT MALL (strikt JSON enligt schemat). Appen expanderar mallen till veckor och dagar, så skriv INTE ut varje vecka.
 Regler:
-- Välj planens längd utifrån målet (vanligtvis 4–16 veckor, max 16; mot ett lopp: fram till loppveckan om det ryms, annars max 16 veckor).
-- Lägg in avlastningsveckor (type "avlastning", ca var 4:e vecka, lägre volym/intensitet) och testveckor (type "test", t.ex. maxtest, AMRAP eller tidstest) när planen är 4+ respektive 6+ veckor. Övriga veckor type "normal".
-- Exakt så många pass per vecka som antalet valda veckodagar (sessions_per_week). slot 1..n i den ordning de ska göras under veckan. Passen ska rymmas inom passlängden.
-- Följ vald träningstyp: styrka, kondition eller båda. Ta hänsyn till skador och begränsningar (undvik eller ersätt övningar som kan förvärra) och till utrustningen.
+- total_weeks: planens längd utifrån målet (4–16 veckor; mot ett lopp: fram till loppveckan om det ryms, annars 16).
+- phases: 2–4 faser som täcker vecka 1..total_weeks i ordning (start_week/end_week utan luckor). Varje fas har name, focus (kort) och weekly_progress_pct (0–5: hur många procent vikt/mängd ökar per vecka i fasen).
+- Varje fas har sessions: EXAKT så många passmallar som antalet valda veckodagar (sessions_per_week), i den ordning de görs under veckan. Passen ska rymmas inom passlängden.
+- deload_weeks: avlastningsveckor, ungefär var 4:e vecka (lägre volym, koden sänker den automatiskt) när planen är 4+ veckor.
+- test_weeks + test_sessions: en testvecka när planen är 6+ veckor (t.ex. maxtest, AMRAP, tidstest eller 5 km-test), helst näst sista veckan. test_sessions = passmallar för testveckan (lika många som sessions_per_week).
+- Följ vald träningstyp (styrka, kondition eller båda). Ta hänsyn till skador och utrustning.
 - Välj övningsnamn ur appens övningskatalog när det finns en passande övning (exakt stavning). Namn får inte innehålla "—", ";" eller radbrytningar.
-- Styrka: sets (heltal), reps som text (t.ex. "8", "8–10", "5+", "30 s"), load_kg utifrån historiken (t.ex. 65–80 % av uppskattad 1RM, avrundat till 2,5 kg) eller null om underlag saknas. cardio = null.
-- Kondition: övningsnamn som "Löpning", "Cykling", "Rodd", sets = 1, reps = "", load_kg = null och cardio med upplägget, t.ex. "30 min lugnt (zon 2)", "6×3 min hårt, 2 min vila" eller "8 km".
-- Progressiv överbelastning över veckorna, utgångsläge från historiken.
-- reason: en kort motivering (max 12 ord) för varje pass och varje övning, i peppande coachton. Skriv kompakt, utan upprepningar, så att planen blir klar snabbt.
-- title: kort plannamn. summary: 2–3 meningar om upplägget, längden och varför.
-- Kompakt: högst 5 övningar per pass (styrkedelen gärna 2–3 övningar) och motiveringar på högst 8 ord. Upprepa inte samma text, så att planen blir klar snabbt.
+- Styrka: sets (heltal), reps som text (t.ex. "8", "8–10"), load_kg utifrån historiken (65–80 % av uppskattad 1RM, avrundat till 2,5 kg) för fasens första vecka, eller null om underlag saknas. cardio = null.
+- Kondition: övningsnamn som "Löpning", "Cykling", "Rodd", sets = 1, reps = "", load_kg = null och cardio som börjar med mängden, t.ex. "45 min lugnt (zon 2)", "30 min intervaller 4×4 min hårt" eller "8 km lugnt".
+- Passnamn: kort (högst 4 ord) och utan veckodag, eftersom appen lägger passen på dagarna.
+- reason: en mycket kort motivering (högst 8 ord) för varje passmall och övning, i peppande coachton.
+- Kompakt: högst 5 övningar per passmall. Inga upprepningar. title: kort plannamn. summary: 2–3 meningar om upplägget, längden och varför.
 - Inga kostråd.`;
 
 const SUMMARY_INSTRUCTIONS = `${COACH_TONE}
@@ -208,15 +207,13 @@ async function buildPlan(
       let lastError = "";
       for (let attempt = 0; attempt < 2; attempt++) {
         const input = lastError ? `${baseInput}\n\nFörra försöket underkändes: ${lastError}. Rätta detta.` : baseInput;
-        const out = await aiJson<unknown>({ instructions: PLAN_INSTRUCTIONS, input, schemaName: "training_plan", schema: PLAN_SCHEMA, signal: signal });
-        // Småfel rättas i koden (tal som text, saknade motiveringar, saknad avlastnings-/testvecka …) så att
-        // ett nytt, långsamt AI-försök sällan behövs.
-        const repaired = repairAiPlan(out, profile.weekdays.length);
-        if (repaired.fixes.length) console.warn("[ai-coach] plan repaired:", repaired.fixes.join("; "));
-        const v = validateAiPlan(repaired.plan, profile.weekdays.length);
-        if (v.ok) return json({ plan: v.value });
-        lastError = v.error;
-        console.warn("[ai-coach] plan rejected:", v.error);
+        const out = await aiJson<unknown>({ instructions: PLAN_INSTRUCTIONS, input, schemaName: "training_plan_template", schema: TEMPLATE_SCHEMA, signal, reasoningSummary: false });
+        // Koden expanderar mallen till hela veckor och validerar resultatet strikt.
+        const built = buildPlanFromTemplate(out, profile.weekdays.length);
+        if (built.fixes.length) console.warn("[ai-coach] mall rättad:", built.fixes.join("; "));
+        if (built.ok) return json({ plan: built.value });
+        lastError = built.error;
+        console.warn("[ai-coach] mall underkänd:", built.error);
       }
 
     return json({ error: "AI-tränaren lyckades inte bygga en giltig plan den här gången. Försök igen om en stund." }, 502);
