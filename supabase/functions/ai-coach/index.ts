@@ -15,6 +15,7 @@ import {
   fallbackCoachText,
   hasCoachAccess,
   repairProfile,
+  repairAiPlan,
   validateAiPlan,
   validateProfile,
   validateSummaryFacts,
@@ -23,7 +24,7 @@ import {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const MAX_BODY_BYTES = 64_000;
+const MAX_BODY_BYTES = 256_000;
 
 /** Per användare och åtgärd: max antal anrop per fönster. */
 const RATE: Record<string, Array<{ max: number; windowMs: number }>> = {
@@ -68,6 +69,7 @@ Regler:
 - Progressiv överbelastning över veckorna, utgångsläge från historiken.
 - reason: en kort motivering (max 12 ord) för varje pass och varje övning, i peppande coachton. Skriv kompakt, utan upprepningar, så att planen blir klar snabbt.
 - title: kort plannamn. summary: 2–3 meningar om upplägget, längden och varför.
+- Kompakt: högst 5 övningar per pass (styrkedelen gärna 2–3 övningar) och motiveringar på högst 8 ord. Upprepa inte samma text, så att planen blir klar snabbt.
 - Inga kostråd.`;
 
 const SUMMARY_INSTRUCTIONS = `${COACH_TONE}
@@ -103,6 +105,33 @@ async function hitLimit(admin: any, userId: string, action: string): Promise<boo
 
 const clip = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
 
+/**
+ * AI-anrop med ett automatiskt nytt försök vid tillfälliga fel (tomt svar, trasig JSON, 5xx från AI-tjänsten).
+ * Rate limit (429), slut på krediter (402), behörighetsfel och avbrutna anrop försöks inte igen.
+ */
+async function aiJsonRetry<T>(opts: Parameters<typeof aiJson>[0], attempts = 2): Promise<T> {
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await aiJson<T>(opts);
+    } catch (e) {
+      lastErr = e;
+      if (opts.signal?.aborted) throw e;
+      if (e instanceof AiError && [429, 402, 401, 403].includes(e.status)) throw e;
+      console.warn(`[ai-coach] AI-försök ${i + 1} misslyckades:`, e instanceof Error ? e.message : String(e));
+    }
+  }
+  throw lastErr;
+}
+
+/** Historiken kapas vid en hel rad så att AI:n inte får en avklippt sista rad. */
+function clipHistory(v: unknown): string {
+  if (typeof v !== "string") return "";
+  if (v.length <= LIMITS.maxHistoryChars) return v;
+  const cutAt = v.lastIndexOf("\n", LIMITS.maxHistoryChars);
+  return (cutAt > 0 ? v.slice(0, cutAt) : v.slice(0, LIMITS.maxHistoryChars)).trimEnd();
+}
+
 function profileText(p: CoachProfile): string {
   return [
     `Målkategori: ${p.goal_category}`,
@@ -118,6 +147,44 @@ function profileText(p: CoachProfile): string {
     p.race_distance ? `Distans: ${p.race_distance}` : "",
     p.sport ? `Idrott: ${p.sport}` : "",
   ].filter(Boolean).join("\n");
+}
+
+async function runInterview(body: Record<string, unknown>, history: string, today: string, signal: AbortSignal): Promise<Response> {
+  try {
+      const messages = (Array.isArray(body.messages) ? body.messages : [])
+        .filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+        .slice(-LIMITS.maxChatTurns)
+        .map((m: any) => `${m.role === "user" ? "Användaren" : "AI-tränaren"}: ${m.content.slice(0, LIMITS.maxChatChars)}`);
+      const input = [
+        `Dagens datum: ${today}`,
+        history ? `Sammanfattning av användarens historik i Grim:\n${history}` : "Ingen träningshistorik i Grim ännu.",
+        messages.length ? `Samtalet hittills:\n${messages.join("\n")}` : "Samtalet har inte börjat. Hälsa kort och fråga vad målet är.",
+      ].join("\n\n");
+      const out = await aiJsonRetry<{ reply: string; quick_replies: string[]; done: boolean; profile: unknown }>({
+        instructions: INTERVIEW_INSTRUCTIONS,
+        input,
+        schemaName: "coach_interview",
+        schema: INTERVIEW_SCHEMA,
+        signal,
+      });
+      const reply = clip(out?.reply, 1200).trim() || "Berätta gärna lite mer!";
+      const quick = (Array.isArray(out?.quick_replies) ? out.quick_replies : [])
+        .filter((q) => typeof q === "string" && q.trim()).slice(0, 6).map((q) => q.trim().slice(0, 40));
+      const conversation = messages.join("\n");
+      if (out?.done) {
+        // Profilen lagas i stället för att underkännas, så att knappen "Bygg min plan" alltid kommer fram.
+        const r = repairProfile(out.profile, conversation);
+        return json({ reply, quick_replies: [], done: true, profile: r.profile, assumed: r.assumed });
+      }
+      // Delprofil även innan intervjun är klar: appen visar "Bygg min plan" efter några svar så att användaren kan gå vidare själv.
+      const partial = repairProfile(out?.profile, conversation);
+      return json({ reply, quick_replies: quick, done: false, profile: null, partial_profile: partial.profile, assumed: partial.assumed });
+  } catch (e) {
+    if (signal.aborted) throw e;
+    if (e instanceof AiError) return json({ error: e.status === 429 || e.status === 402 ? e.message : "AI-tränaren svarar inte just nu. Försök igen om en stund." }, e.status === 429 ? 429 : 502);
+    console.error("[ai-coach] interview error", e instanceof Error ? e.message : String(e));
+    return json({ error: "AI-tränaren svarar inte just nu. Försök igen om en stund." }, 502);
+  }
 }
 
 async function buildPlan(
@@ -142,7 +209,11 @@ async function buildPlan(
       for (let attempt = 0; attempt < 2; attempt++) {
         const input = lastError ? `${baseInput}\n\nFörra försöket underkändes: ${lastError}. Rätta detta.` : baseInput;
         const out = await aiJson<unknown>({ instructions: PLAN_INSTRUCTIONS, input, schemaName: "training_plan", schema: PLAN_SCHEMA, signal: signal });
-        const v = validateAiPlan(out, profile.weekdays.length);
+        // Småfel rättas i koden (tal som text, saknade motiveringar, saknad avlastnings-/testvecka …) så att
+        // ett nytt, långsamt AI-försök sällan behövs.
+        const repaired = repairAiPlan(out, profile.weekdays.length);
+        if (repaired.fixes.length) console.warn("[ai-coach] plan repaired:", repaired.fixes.join("; "));
+        const v = validateAiPlan(repaired.plan, profile.weekdays.length);
         if (v.ok) return json({ plan: v.value });
         lastError = v.error;
         console.warn("[ai-coach] plan rejected:", v.error);
@@ -193,37 +264,11 @@ Deno.serve(async (req) => {
     }
 
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(body.today || "")) ? String(body.today) : new Date().toISOString().slice(0, 10);
-    const history = clip(body.history, LIMITS.maxHistoryChars);
+    const history = clipHistory(body.history);
 
     if (action === "interview") {
-      const messages = (Array.isArray(body.messages) ? body.messages : [])
-        .filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-        .slice(-LIMITS.maxChatTurns)
-        .map((m: any) => `${m.role === "user" ? "Användaren" : "AI-tränaren"}: ${m.content.slice(0, LIMITS.maxChatChars)}`);
-      const input = [
-        `Dagens datum: ${today}`,
-        history ? `Sammanfattning av användarens historik i Grim:\n${history}` : "Ingen träningshistorik i Grim ännu.",
-        messages.length ? `Samtalet hittills:\n${messages.join("\n")}` : "Samtalet har inte börjat. Hälsa kort och fråga vad målet är.",
-      ].join("\n\n");
-      const out = await aiJson<{ reply: string; quick_replies: string[]; done: boolean; profile: unknown }>({
-        instructions: INTERVIEW_INSTRUCTIONS,
-        input,
-        schemaName: "coach_interview",
-        schema: INTERVIEW_SCHEMA,
-        signal: req.signal,
-      });
-      const reply = clip(out?.reply, 1200).trim() || "Berätta gärna lite mer!";
-      const quick = (Array.isArray(out?.quick_replies) ? out.quick_replies : [])
-        .filter((q) => typeof q === "string" && q.trim()).slice(0, 6).map((q) => q.trim().slice(0, 40));
-      const conversation = messages.join("\n");
-      if (out?.done) {
-        // Profilen lagas i stället för att underkännas, så att knappen "Bygg min plan" alltid kommer fram.
-        const r = repairProfile(out.profile, conversation);
-        return json({ reply, quick_replies: [], done: true, profile: r.profile, assumed: r.assumed });
-      }
-      // Delprofil även innan intervjun är klar: appen visar "Bygg min plan" efter några svar så att användaren kan gå vidare själv.
-      const partial = repairProfile(out?.profile, conversation);
-      return json({ reply, quick_replies: quick, done: false, profile: null, partial_profile: partial.profile, assumed: partial.assumed });
+      // Intervjun svarar också som ström med blanksteg, så att ett långsamt AI-svar inte blir 504.
+      return keepaliveJsonResponse((signal) => runInterview(body, history, today, signal), { headers: corsHeaders });
     }
 
     if (action === "generate") {

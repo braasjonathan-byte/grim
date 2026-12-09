@@ -333,6 +333,138 @@ export function validateProfile(raw: unknown): Validation<CoachProfile> {
 }
 
 /** Strikt kontroll av AI:ns plan. Returnerar första felet på svenska-ish så att AI:n kan rätta sig. */
+const toInt = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.round(v);
+  if (typeof v === "string") {
+    const m = v.replace(",", ".").match(/-?\d+(\.\d+)?/);
+    if (m) return Math.round(parseFloat(m[0]));
+  }
+  return null;
+};
+const toNum = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const m = v.replace(",", ".").match(/-?\d+(\.\d+)?/);
+    if (m) return parseFloat(m[0]);
+  }
+  return null;
+};
+const cut = (v: unknown, max: number, fallback = ""): string => {
+  const t = typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "";
+  if (!t) return fallback;
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
+};
+
+function normalizeWeekType(v: unknown): WeekType {
+  const t = String(v ?? "").toLowerCase();
+  if (/avlast|deload|recover|återhäm|lätt/.test(t)) return "avlastning";
+  if (/test|tävling|race/.test(t)) return "test";
+  return "normal";
+}
+
+function normalizeSessionKind(v: unknown, exercises: Array<Record<string, unknown>>): SessionKind {
+  const t = String(v ?? "").toLowerCase();
+  if (/bland|båda|hybrid|mix/.test(t)) return "blandat";
+  if (/kondition|cardio|löp|cykel/.test(t)) return "kondition";
+  if (/styrk|strength/.test(t)) return "styrka";
+  const cardio = exercises.filter((e) => e && typeof e.cardio === "string" && e.cardio.trim()).length;
+  if (cardio === 0) return "styrka";
+  return cardio === exercises.length ? "kondition" : "blandat";
+}
+
+/**
+ * Rättar AI:ns plan så att småfel (text i stället för tal, för långa texter, saknade motiveringar,
+ * fel veckotyp, saknad avlastnings- eller testvecka, för många pass) inte gör att hela planbygget
+ * misslyckas. Strukturella fel (inga veckor, inga pass) kan inte rättas.
+ */
+export function repairAiPlan(raw: unknown, sessionsPerWeekMax: number): { plan: unknown; fixes: string[] } {
+  const fixes: string[] = [];
+  // Ibland ligger planen inuti ett omslag, t.ex. { plan: { ... } }.
+  if (isObj(raw) && !Array.isArray(raw.weeks)) {
+    const inner = [raw.plan, raw.training_plan, raw.data].find((v) => isObj(v) && Array.isArray((v as Record<string, unknown>).weeks));
+    if (inner) {
+      raw = inner;
+      fixes.push("omslag borttaget");
+    }
+  }
+  if (!isObj(raw) || !Array.isArray(raw.weeks)) return { plan: raw, fixes };
+  const weeksIn = raw.weeks.filter(isObj).slice(0, LIMITS.maxWeeks) as Array<Record<string, unknown>>;
+  const weeks = weeksIn.map((w, wi) => {
+    const sessionsIn = (Array.isArray(w.sessions) ? w.sessions.filter(isObj) : []) as Array<Record<string, unknown>>;
+    let sessions = sessionsIn;
+    if (sessions.length > sessionsPerWeekMax) {
+      fixes.push(`vecka ${wi + 1}: ${sessions.length - sessionsPerWeekMax} extra pass borttagna`);
+      sessions = sessions.slice(0, sessionsPerWeekMax);
+    }
+    return {
+      week: wi + 1,
+      type: normalizeWeekType(w.type),
+      focus: cut(w.focus, 200),
+      sessions: sessions.map((s, si) => {
+        const exIn = (Array.isArray(s.exercises) ? s.exercises : [])
+          .map((e) => (typeof e === "string" && e.trim() ? { name: e } : e))
+          .filter(isObj) as Array<Record<string, unknown>>;
+        const exercises = exIn.slice(0, LIMITS.maxExercisesPerSession).map((e) => {
+          const name = cut(e.name, 60, "Övning").replace(/\s*[—;]\s*/g, " – ").replace(/\n/g, " ");
+          let sets = toInt(e.sets) ?? 1;
+          sets = Math.min(LIMITS.maxSets, Math.max(1, sets));
+          const reps = cut(e.reps, 30);
+          let cardio: string | null = typeof e.cardio === "string" && e.cardio.trim() ? cut(e.cardio.replace(/[;\n]/g, ", "), 60) : null;
+          let load = toNum(e.load_kg);
+          if (load !== null && (load <= 0 || load > LIMITS.maxLoadKg)) load = null;
+          if (!cardio && !reps) cardio = null;
+          return {
+            name,
+            sets,
+            reps: !cardio && !reps ? "8–10" : reps,
+            load_kg: load,
+            cardio,
+            reason: cut(e.reason, 300, "Vald för att passa ditt mål och din nivå."),
+          };
+        });
+        let duration = toInt(s.duration_min) ?? 60;
+        duration = Math.min(300, Math.max(10, duration));
+        return {
+          slot: si + 1,
+          name: cut(s.name, 60, `Pass ${si + 1}`),
+          kind: normalizeSessionKind(s.kind, exIn),
+          duration_min: duration,
+          reason: cut(s.reason, 300, "Bygger vidare mot ditt mål."),
+          exercises,
+        };
+      }).filter((s) => s.exercises.length > 0).map((s, i) => ({ ...s, slot: i + 1 })),
+    };
+  }).filter((w) => w.sessions.length > 0).map((w, i) => ({ ...w, week: i + 1 }));
+
+  // Avlastning ungefär var 4:e vecka och en testvecka när planen är tillräckligt lång.
+  if (weeks.length >= 4 && !weeks.some((w) => w.type === "avlastning")) {
+    for (let i = 3; i < weeks.length - 1; i += 4) weeks[i].type = "avlastning";
+    if (!weeks.some((w) => w.type === "avlastning")) weeks[weeks.length - 2].type = "avlastning";
+    fixes.push("avlastningsvecka tillagd");
+  }
+  if (weeks.length >= 6 && !weeks.some((w) => w.type === "test")) {
+    const idx = weeks.length - 2;
+    if (weeks[idx].type === "normal") weeks[idx].type = "test";
+    else {
+      const alt = weeks.findIndex((w, i) => w.type === "normal" && i > 0 && i < weeks.length - 1);
+      if (alt >= 0) weeks[alt].type = "test";
+    }
+    if (!weeks.some((w) => w.type === "test")) {
+      // Alla veckor är avlastning: gör den näst sista till testvecka.
+      weeks[idx].type = "test";
+    }
+    fixes.push("testvecka tillagd");
+  }
+  return {
+    plan: {
+      title: cut(raw.title, 80, "Din AI-plan"),
+      summary: cut(raw.summary, 800, "En personlig plan byggd efter dina svar."),
+      weeks,
+    },
+    fixes,
+  };
+}
+
 export function validateAiPlan(raw: unknown, sessionsPerWeekMax: number): Validation<AiPlan> {
   if (!isObj(raw)) return { ok: false, error: "planen är inte ett objekt" };
   const title = text(raw.title, 80);

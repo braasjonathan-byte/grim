@@ -63,6 +63,8 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Vilket anrop som misslyckades, så att "Försök igen" kan skicka om samma sak utan att samtalet försvinner. */
+  const [failedAction, setFailedAction] = useState<"interview" | "generate" | null>(null);
   const [plan, setPlan] = useState<AiPlan | null>(null);
   const [active, setActive] = useState<ActiveAiPlan | null>(null);
   const historyRef = useRef<Promise<string> | null>(null);
@@ -96,6 +98,7 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
   const ask = async (next: ChatMessage[]) => {
     setBusy(true);
     setError(null);
+    setFailedAction(null);
     try {
       const out = await callCoach<InterviewOut>("interview", {
         messages: next,
@@ -110,6 +113,7 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
       setAssumed(Array.isArray(out.assumed) ? out.assumed : []);
     } catch (e) {
       setError(e instanceof CoachError ? e.message : friendlyError(e, "AI-tränaren svarar inte just nu. Försök igen."));
+      setFailedAction("interview");
     } finally {
       setBusy(false);
     }
@@ -173,6 +177,7 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
     setProfile(chosen);
     setStep("generating");
     setError(null);
+    setFailedAction(null);
     try {
       const catalog = exerciseLibrary.map((e) => e.name);
       const out = await callCoach<{ plan: AiPlan }>("generate", { profile: chosen, messages, history: await history(), catalog, today });
@@ -183,6 +188,7 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
       setStep("preview");
     } catch (e) {
       setError(e instanceof CoachError ? e.message : friendlyError(e, "Kunde inte bygga planen. Försök igen."));
+      setFailedAction("generate");
       setStep("chat");
     }
   };
@@ -290,9 +296,13 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
           <p>{error}</p>
-          {(!messages.length || messages[messages.length - 1].role === "user") && (
-            <button className="mt-1 text-xs font-semibold underline" onClick={() => void ask(messages)}>Försök igen</button>
-          )}
+          <button
+            className="mt-1 text-xs font-semibold underline"
+            disabled={busy}
+            onClick={() => (failedAction === "generate" ? void generate() : void ask(messages))}
+          >
+            Försök igen
+          </button>
         </div>
       )}
 
