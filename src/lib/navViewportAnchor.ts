@@ -37,9 +37,16 @@ if (typeof window !== "undefined") {
     );
   };
 
+  // I Android-appen ligger WebView:n redan ovanför systemfälten. Där kan den visuella
+  // viewporten ändå rapporteras lägre än layout-viewporten, vilket skulle lyfta
+  // bottennavigeringen och ge en tom remsa. Förankringen behövs bara i webbläsare (URL-fältet).
+  const isNativeAndroid = () =>
+    root.classList.contains("native-android") ||
+    (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.() === "android";
+
   const compute = () => {
     const vv = window.visualViewport;
-    if (!vv || hasFocusedTextInput()) {
+    if (!vv || hasFocusedTextInput() || isNativeAndroid()) {
       setVar("--grim-nav-bottom", 0);
       return;
     }

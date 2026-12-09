@@ -211,9 +211,16 @@
   }
 
   html.native-android {
-    /* Android 16 may report zero CSS safe area even with three-button navigation,
-       but only fall back to a floor when Capacitor has not told us the real inset. */
-    --grim-bottom-safe: var(--safe-area-inset-bottom, max(env(safe-area-inset-bottom), 48px));
+    /* Android-skalet placerar redan hela WebView:n OVANFÖR systemets navigeringsfält:
+       activity_main.xml har fitsSystemWindows="true" på både CoordinatorLayout och WebView,
+       och Capacitors SystemBars lägger padding på decor-vyn när WebView < 140.
+       WebView:ns nederkant = överkanten på Androids navigeringsknappar/gestfält.
+       Capacitor skjuter ändå in --safe-area-inset-bottom med hela systemfältets höjd
+       (WebView >= 140 + viewport-fit=cover skickar insets vidare till webben), så att
+       använda det värdet här räknade fältet två gånger och lyfte bottennavigeringen
+       ~48 dp (3-knappars) från systemfältet. Därför 0 på Android.
+       iOS och webbläsare påverkas inte (de använder reglerna ovan/nedan). */
+    --grim-bottom-safe: 0px;
   }
 
   :root {
