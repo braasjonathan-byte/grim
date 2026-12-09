@@ -18,6 +18,7 @@ import {
   type Validation,
   type WeekType,
 } from "./aiCoachCore.ts";
+import { splitExerciseFields } from "./aiCoachFields.ts";
 
 const str = { type: "string" };
 const nullableStr = { type: ["string", "null"] };
@@ -38,10 +39,10 @@ const EX_SCHEMA = {
   properties: {
     name: str,
     sets: { type: "integer" },
-    reps: str,
+    reps: { type: "string", description: "Endast tal eller intervall, t.ex. 8, 8–10, 5+. Inga förklaringar." },
     load_kg: { type: ["number", "null"] },
-    cardio: nullableStr,
-    reason: str,
+    cardio: { type: ["string", "null"], description: "Endast mängd + intensitet, t.ex. 45 min lugnt, 30 min intervaller, 8 km. Inga förklaringar." },
+    reason: { type: "string", description: "Kort motivering; här läggs eventuella instruktioner." },
   },
 };
 
@@ -128,17 +129,16 @@ function cleanSession(raw: unknown): SessionTemplate | null {
     .map((e) => (typeof e === "string" && e.trim() ? { name: e } : e))
     .filter(isObj) as Array<Record<string, unknown>>;
   const exercises: PlanExercise[] = exIn.slice(0, TEMPLATE_LIMITS.maxExercises).map((e) => {
-    const cardio = typeof e.cardio === "string" && e.cardio.trim() ? cut(e.cardio.replace(/[;\n]/g, ", "), 60) : null;
-    const reps = cut(e.reps, 30);
+    const ex = splitExerciseFields(e);
     let load = toNum(e.load_kg);
     if (load !== null && (load <= 0 || load > LIMITS.maxLoadKg)) load = null;
     return {
       name: cut(e.name, 60, "Övning").replace(/\s*[—;]\s*/g, " – ").replace(/\n/g, " "),
       sets: Math.min(LIMITS.maxSets, Math.max(1, toInt(e.sets) ?? 1)),
-      reps: !cardio && !reps ? "8–10" : reps,
-      load_kg: cardio ? null : load,
-      cardio,
-      reason: cut(e.reason, 300, "Vald för att passa ditt mål och din nivå."),
+      reps: !ex.cardio && !ex.reps ? "8–10" : ex.reps,
+      load_kg: ex.cardio ? null : load,
+      cardio: ex.cardio,
+      reason: ex.reason,
     };
   });
   if (!exercises.length) return null;
@@ -151,7 +151,7 @@ function cleanSession(raw: unknown): SessionTemplate | null {
     name: cut(raw.name, 60, "Pass"),
     kind,
     duration_min: Math.min(300, Math.max(10, toInt(raw.duration_min) ?? 60)),
-    reason: cut(raw.reason, 300, "Bygger vidare mot ditt mål."),
+    reason: cut(raw.reason, 600, "Bygger vidare mot ditt mål."),
     exercises,
   };
 }

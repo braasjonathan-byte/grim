@@ -1,8 +1,10 @@
 /**
  * AI-tränaren: delade typer, strikta JSON-scheman och validering.
- * Rena funktioner utan importer, så att både edge-funktionen (Deno) och appen (Vite/Vitest)
+ * Rena funktioner (bara import av aiCoachFields.ts), så att både edge-funktionen (Deno) och appen (Vite/Vitest)
  * använder exakt samma regler. Håll filen fri från Deno- och webbläsar-API:er.
  */
+
+import { splitExerciseFields } from "./aiCoachFields.ts";
 
 export const WEEKDAYS = ["Mån", "Tis", "Ons", "Tors", "Fre", "Lör", "Sön"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -70,6 +72,8 @@ export const LIMITS = {
   maxExercisesPerSession: 12,
   maxSets: 10,
   maxLoadKg: 400,
+  /** Motiveringar får rymma förklaringar som flyttats från reps-/konditionsfälten. */
+  maxReason: 600,
   maxChatTurns: 40,
   maxChatChars: 1500,
   maxHistoryChars: 6000,
@@ -408,18 +412,16 @@ export function repairAiPlan(raw: unknown, sessionsPerWeekMax: number): { plan: 
           const name = cut(e.name, 60, "Övning").replace(/\s*[—;]\s*/g, " – ").replace(/\n/g, " ");
           let sets = toInt(e.sets) ?? 1;
           sets = Math.min(LIMITS.maxSets, Math.max(1, sets));
-          const reps = cut(e.reps, 30);
-          let cardio: string | null = typeof e.cardio === "string" && e.cardio.trim() ? cut(e.cardio.replace(/[;\n]/g, ", "), 60) : null;
+          const ex = splitExerciseFields(e);
           let load = toNum(e.load_kg);
           if (load !== null && (load <= 0 || load > LIMITS.maxLoadKg)) load = null;
-          if (!cardio && !reps) cardio = null;
           return {
             name,
             sets,
-            reps: !cardio && !reps ? "8–10" : reps,
-            load_kg: load,
-            cardio,
-            reason: cut(e.reason, 300, "Vald för att passa ditt mål och din nivå."),
+            reps: !ex.cardio && !ex.reps ? "8–10" : ex.reps,
+            load_kg: ex.cardio ? null : load,
+            cardio: ex.cardio,
+            reason: ex.reason,
           };
         });
         let duration = toInt(s.duration_min) ?? 60;
@@ -429,7 +431,7 @@ export function repairAiPlan(raw: unknown, sessionsPerWeekMax: number): { plan: 
           name: cut(s.name, 60, `Pass ${si + 1}`),
           kind: normalizeSessionKind(s.kind, exIn),
           duration_min: duration,
-          reason: cut(s.reason, 300, "Bygger vidare mot ditt mål."),
+          reason: cut(s.reason, LIMITS.maxReason, "Bygger vidare mot ditt mål."),
           exercises,
         };
       }).filter((s) => s.exercises.length > 0).map((s, i) => ({ ...s, slot: i + 1 })),
@@ -491,7 +493,7 @@ export function validateAiPlan(raw: unknown, sessionsPerWeekMax: number): Valida
       if (!isObj(s)) return { ok: false, error: `${where} saknas` };
       if (s.slot !== si + 1) return { ok: false, error: `${where}: slot måste vara ${si + 1}` };
       const name = text(s.name, 60);
-      const reason = text(s.reason, 300);
+      const reason = text(s.reason, LIMITS.maxReason);
       if (name === null || reason === null) return { ok: false, error: `${where}: namn eller motivering saknas` };
       if (!SESSION_KINDS.includes(s.kind as SessionKind)) return { ok: false, error: `${where}: okänd passtyp` };
       if (!isInt(s.duration_min) || s.duration_min < 10 || s.duration_min > 300) return { ok: false, error: `${where}: ogiltig passlängd` };
@@ -505,7 +507,7 @@ export function validateAiPlan(raw: unknown, sessionsPerWeekMax: number): Valida
         const ew = `${where} övning ${ei + 1}`;
         if (!isObj(e)) return { ok: false, error: `${ew} saknas` };
         const en = text(e.name, 60);
-        const er = text(e.reason, 300);
+        const er = text(e.reason, LIMITS.maxReason);
         const reps = text(e.reps, 30, true);
         if (en === null || er === null || reps === null) return { ok: false, error: `${ew}: namn, reps eller motivering ogiltig` };
         if (/[—;\n]/.test(en)) return { ok: false, error: `${ew}: namnet får inte innehålla — ; eller radbrytning` };

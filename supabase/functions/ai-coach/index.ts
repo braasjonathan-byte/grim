@@ -64,10 +64,11 @@ Regler:
 - test_weeks + test_sessions: en testvecka när planen är 6+ veckor (t.ex. maxtest, AMRAP, tidstest eller 5 km-test), helst näst sista veckan. test_sessions = passmallar för testveckan (lika många som sessions_per_week).
 - Följ vald träningstyp (styrka, kondition eller båda). Ta hänsyn till skador och utrustning.
 - Välj övningsnamn ur appens övningskatalog när det finns en passande övning (exakt stavning). Namn får inte innehålla "—", ";" eller radbrytningar.
-- Styrka: sets (heltal), reps som text (t.ex. "8", "8–10"), load_kg utifrån historiken (65–80 % av uppskattad 1RM, avrundat till 2,5 kg) för fasens första vecka, eller null om underlag saknas. cardio = null.
-- Kondition: övningsnamn som "Löpning", "Cykling", "Rodd", sets = 1, reps = "", load_kg = null och cardio som börjar med mängden, t.ex. "45 min lugnt (zon 2)", "30 min intervaller 4×4 min hårt" eller "8 km lugnt".
+- Styrka: sets (heltal), reps ENDAST som tal eller intervall (t.ex. "8", "8–10", "5+"; tidsbaserat: "30 s"), load_kg utifrån historiken (65–80 % av uppskattad 1RM, avrundat till 2,5 kg) för fasens första vecka, eller null om underlag saknas. cardio = null.
+- Kondition: övningsnamn som "Löpning", "Cykling", "Rodd", sets = 1, reps = "", load_kg = null och cardio ENDAST som mängd + intensitet, t.ex. "45 min lugnt", "30 min intervaller" eller "8 km lugnt". Tidsbaserad uppvärmning skrivs som kondition med tid, t.ex. "6 min lugnt", aldrig i reps.
 - Passnamn: kort (högst 4 ord) och utan veckodag, eftersom appen lägger passen på dagarna.
-- reason: en mycket kort motivering (högst 8 ord) för varje passmall och övning, i peppande coachton.
+- Skriv ALDRIG förklaringar, instruktioner eller detaljer i reps eller cardio (t.ex. inte "5 med fyra repetitioner i reserv" eller "90 min lugnt, inklusive lätt start"). Sådant hör hemma i reason.
+- reason: en kort motivering (högst 12 ord, får innehålla en kort instruktion som "3 repetitioner i reserv") för varje passmall och övning, i peppande coachton.
 - Kompakt: högst 5 övningar per passmall. Inga upprepningar. title: kort plannamn. summary: 2–3 meningar om upplägget, längden och varför.
 - Inga kostråd.`;
 
