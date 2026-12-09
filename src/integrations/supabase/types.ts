@@ -14,6 +14,107 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_coach_events: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          id?: number
+          user_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ai_plan_adjustments: {
+        Row: {
+          changes: NonNullable<Json>
+          created_at: string
+          id: string
+          plan_id: string
+          seen_at: string | null
+          user_id: string
+          week: number
+        }
+        ComputedFields: never
+        Insert: {
+          changes?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          plan_id: string
+          seen_at?: string | null
+          user_id: string
+          week: number
+        }
+        Update: {
+          changes?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          plan_id?: string
+          seen_at?: string | null
+          user_id?: string
+          week?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_plan_adjustments_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "ai_training_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_training_plans: {
+        Row: {
+          created_at: string
+          id: string
+          last_adjusted_week: number
+          plan: NonNullable<Json>
+          profile: NonNullable<Json>
+          start_date: string
+          status: string
+          updated_at: string
+          user_id: string
+          weekdays: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          last_adjusted_week?: number
+          plan: NonNullable<Json>
+          profile: NonNullable<Json>
+          start_date: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          weekdays: string[]
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_adjusted_week?: number
+          plan?: NonNullable<Json>
+          profile?: NonNullable<Json>
+          start_date?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          weekdays?: string[]
+        }
+        Relationships: []
+      }
       announcements: {
         Row: {
           author_id: string
@@ -2980,6 +3081,52 @@ export type Database = {
         }
         Relationships: []
       }
+      workout_summaries: {
+        Row: {
+          comment: string
+          created_at: string
+          day: string
+          facts: NonNullable<Json>
+          id: string
+          session_key: string
+          source: string
+          tip: string
+          updated_at: string
+          user_id: string
+          week: number
+          workout_date: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comment: string
+          created_at?: string
+          day: string
+          facts: NonNullable<Json>
+          id?: string
+          session_key: string
+          source?: string
+          tip: string
+          updated_at?: string
+          user_id: string
+          week: number
+          workout_date?: string | null
+        }
+        Update: {
+          comment?: string
+          created_at?: string
+          day?: string
+          facts?: NonNullable<Json>
+          id?: string
+          session_key?: string
+          source?: string
+          tip?: string
+          updated_at?: string
+          user_id?: string
+          week?: number
+          workout_date?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -3114,6 +3261,7 @@ export type Database = {
         Args: { _group_id: string; _user_id: string }
         Returns: boolean
       }
+      is_honorary_member: { Args: { _user_id: string }; Returns: boolean }
       is_jonne: { Args: Record<PropertyKey, never>; Returns: boolean }
       off_food_ok: {
         Args: {
