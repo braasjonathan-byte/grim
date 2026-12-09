@@ -65,7 +65,7 @@ const PersonalRecords = ({ userId }: PersonalRecordsProps) => {
     supabase.from("pr_goals").select("exercise, target_weight, target_date").eq("user_id", userId),
     supabase.from("pr_overrides").select("exercise, weight").eq("user_id", userId),
     supabase.from("profiles").select("gender, plan_start_date").eq("user_id", userId).single(),
-    supabase.from("archived_plans").select("completion_data, archived_at").eq("user_id", userId)]
+    supabase.from("archived_plans").select("completion_data, archived_at, plan_start_date").eq("user_id", userId)]
     ).then(([compRes, starsRes, goalsRes, overRes, profileRes, archRes]) => {
       if (compRes.data) {
         const archived = ((archRes.data || []) as any[]).flatMap((a) =>

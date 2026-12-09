@@ -26,6 +26,20 @@ describe("recordDateKey", () => {
     );
     expect(key).toBe("2026-07-02");
   });
+
+  it("arkiverade pass använder sin egen planstart, inte den nuvarande", () => {
+    expect(recordDateKey({
+      week: 2, day: "Tors", archived_plan_start_date: "2026-06-27",
+      updated_at: "2026-10-01T12:00:00Z", logged_weights: {},
+    }, "2026-09-05")).toBe("2026-07-02");
+  });
+
+  it("arkiv utan planstart använder sparat datum, inte den nuvarande planen", () => {
+    expect(recordDateKey({
+      week: 2, day: "Tors", archived_plan_start_date: null,
+      updated_at: "2026-07-02T12:00:00Z", logged_weights: {},
+    }, "2026-09-05")).toBe("2026-07-02");
+  });
 });
 
 describe("buildExerciseRecords assistans", () => {
@@ -58,6 +72,16 @@ describe("buildExerciseRecords assistans", () => {
     const recs = buildExerciseRecords(rows, null);
     expect(recs[0].weight).toBe(90);
     expect(recs[0].date).toBe("2026-07-08");
+    expect(recs[0].previousBest).toBe(80);
+  });
+
+  it("ordnar arkiverade och aktiva planers rekord efter respektive passdatum", () => {
+    const recs = buildExerciseRecords([
+      { week: 2, day: "Tors", archived_plan_start_date: "2026-06-27", updated_at: "2026-10-01T12:00:00Z", logged_weights: setdata("Bänkpress", ["80"]) },
+      { week: 1, day: "Mån", updated_at: "2026-08-31T12:00:00Z", logged_weights: setdata("Bänkpress", ["90"]) },
+    ], "2026-09-05");
+    expect(recs[0].weight).toBe(90);
+    expect(recs[0].date).toBe("2026-08-31");
     expect(recs[0].previousBest).toBe(80);
   });
 });

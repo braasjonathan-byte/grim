@@ -35,7 +35,8 @@ export function recordDateKey(row: RecordCompletion, planStart: string | null): 
   const iso = rawDay.match(/^(\d{4}-\d{2}-\d{2})/);
   if ((row.week ?? 0) === 0 && iso) return iso[1];
 
-  const start = row.archived_plan_start_date || planStart;
+  // An archive without a saved start must not borrow the active plan's dates.
+  const start = "archived_plan_start_date" in row ? row.archived_plan_start_date : planStart;
   if (start && (row.week ?? 0) > 0) {
     const scheduled = getPlanDayDateValue(start, row.week, rawDay);
     if (scheduled) {
