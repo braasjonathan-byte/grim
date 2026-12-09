@@ -26,7 +26,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
 import { showUndoToast } from "@/lib/undoToast";
 import { PastWorkoutsDialog, DeleteWorkoutConfirm } from "@/components/workout/WorkoutHistoryDialogs";
-import { WORKOUTS_CHANGED_EVENT, notifyWorkoutsChanged } from "@/lib/workoutHistory";
+import { WORKOUTS_CHANGED_EVENT, notifyWorkoutsChanged, sessionFromCompletion, type HistorySession } from "@/lib/workoutHistory";
 import SetRowsEditor, { validateSetRows, type SetRow } from "@/components/workout/SetRowsEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
@@ -392,7 +392,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
 
   // Ask the user after marking a workout done whether to share to friends feed.
   const [sharePromptDialog, setSharePromptDialog] = useState<{ week: number; day: string; caption: string | null; loading: boolean } | null>(null);
-  const [completeCelebration, setCompleteCelebration] = useState<{ title: string; summary: WorkoutSummary } | null>(null);
+  const [completeCelebration, setCompleteCelebration] = useState<{ title: string; summary: WorkoutSummary; session?: HistorySession | null } | null>(null);
   useEffect(() => { cleanupStaleOngoingWorkout(); }, []);
   useEffect(() => { if (completeCelebration) void endOngoingWorkout(); }, [completeCelebration]);
   const [pendingShare, setPendingShare] = useState<{ week: number; day: string; caption: string | null; loading: boolean } | null>(null);
@@ -1360,11 +1360,20 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
       } catch {}
 
       // Short "Bra jobbat!" celebration with a summary of the session
+      // Underlag för coachens passammanfattning (hedersmedlemmar): exakt det som just sparades.
+      let coachSession: HistorySession | null = null;
+      try {
+        coachSession = sessionFromCompletion(
+          { ...current, week, day, done: true, skipped: false, logged_weights: latestWeights, updated_at: new Date().toISOString() },
+          plans.filter((p) => p.week === week && p.day === day),
+          planStartDate,
+        );
+      } catch {}
       try {
         setCompleteCelebration({
           title: plan?.session_name?.trim() || "",
           summary: summarizeCompletion(latestWeights, prIndex, new Date()),
-
+          session: coachSession,
         });
       } catch {}
 
@@ -5408,6 +5417,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
         open={!!completeCelebration}
         title={completeCelebration?.title}
         summary={completeCelebration?.summary ?? null}
+        session={completeCelebration?.session ?? null}
         userId={userId}
         onClose={closeCelebration}
       />
@@ -9124,6 +9134,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
       open={!!completeCelebration}
       title={completeCelebration?.title}
       summary={completeCelebration?.summary ?? null}
+      session={completeCelebration?.session ?? null}
       userId={userId}
       onClose={closeCelebration}
     />

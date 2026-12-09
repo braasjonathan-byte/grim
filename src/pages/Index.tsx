@@ -32,6 +32,7 @@ import { getLastReadOrCreatedAt, isAccountYoungerThan24h, setIntroReady, useDial
 import NewsPopup from "@/components/admin/NewsPopup";
 import OnboardingTutorial from "@/components/OnboardingTutorial";
 import TourPrompt from "@/components/TourPrompt";
+import AiCoachWeeklyNotice from "@/components/aiCoach/AiCoachWeeklyNotice";
 import { getModules, MODULES_EVENT } from "@/lib/modules";
 import PullToRefresh from "@/components/PullToRefresh";
 import { hapticLight } from "@/lib/haptics";
@@ -1145,6 +1146,7 @@ const Index = () => {
       </Suspense>
 
       <TourPrompt userId={user.id} onNavigate={setTab} />
+      <AiCoachWeeklyNotice userId={user.id} isHonorary={isHonorary} />
 
       {/* Notification toast at bottom */}
       {notification &&

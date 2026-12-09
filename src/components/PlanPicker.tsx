@@ -14,6 +14,9 @@ import { toNoonUtcIso, toLocalDateKey } from "@/lib/dateUtils";
 import { replacePlanRows } from "@/lib/planRows";
 import { toast } from "sonner";
 import { friendlyError } from "@/lib/friendlyError";
+import { useAccessLevel } from "@/hooks/useAccessLevel";
+import AiCoachPlanner from "@/components/aiCoach/AiCoachPlanner";
+import { Bot, Lock } from "lucide-react";
 
 
 interface PlanPickerProps {
@@ -22,7 +25,7 @@ interface PlanPickerProps {
   onBack?: () => void;
 }
 
-type Step = "select" | "profile" | "flexible" | "1rm" | "preferred-days" | "start-date" | "confirm-archive" | "loading" | "builder" | "triathlon";
+type Step = "select" | "profile" | "flexible" | "1rm" | "preferred-days" | "start-date" | "confirm-archive" | "loading" | "builder" | "triathlon" | "ai-coach";
 
 
 /** Conservative starting weights for users who don\'t know their 1RM yet: empty bar + light plates. */
@@ -42,6 +45,7 @@ const defaultProfile: FitnessProfile = {
 
 const PlanPicker = ({ userId, onDone, onBack }: PlanPickerProps) => {
   const [step, setStep] = useState<Step>("select");
+  const access = useAccessLevel();
   const [selected, setSelected] = useState<number | null>(null);
   const [rms, setRms] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -224,6 +228,8 @@ const PlanPicker = ({ userId, onDone, onBack }: PlanPickerProps) => {
 
     try {
       await replacePlanRows(userId, rows);
+      // En mall ersätter också en aktiv AI-plan, så att veckojusteringen inte fortsätter på en gammal plan.
+      await (supabase as any).from("ai_training_plans").update({ status: "replaced" }).eq("user_id", userId).eq("status", "active");
     } catch (e: any) {
       setLoading(false);
       toast.error("Kunde inte spara planen", { description: friendlyError(e, "Försök igen.") });
@@ -290,6 +296,10 @@ const PlanPicker = ({ userId, onDone, onBack }: PlanPickerProps) => {
       applyTemplate(selectedTemplate!, pendingRmValues, pendingProfile);
     }
   };
+
+  if (step === "ai-coach") {
+    return <AiCoachPlanner userId={userId} onDone={onDone} onBack={() => setStep("select")} />;
+  }
 
   if (step === "builder") {
     return <SchemaBuilder userId={userId} onDone={onDone} onBack={() => setStep("select")} />;
@@ -931,6 +941,32 @@ const PlanPicker = ({ userId, onDone, onBack }: PlanPickerProps) => {
             </button>
           );
         })}
+
+        <button
+          onClick={() => {
+            if (access.isHonorary) setStep("ai-coach");
+            else toast.info("AI-tränaren är för hedersmedlemmar", { description: "Bli hedersmedlem för att få en personlig AI-plan som justeras varje vecka." });
+          }}
+          disabled={loading || access.loading}
+          aria-disabled={!access.isHonorary}
+          className={`w-full text-left p-4 rounded-lg border transition-all ${access.isHonorary ? "border-primary/50 bg-primary/5 hover:border-primary" : "border-border bg-card opacity-80"}`}
+        >
+          <div className="flex items-start gap-3">
+            <Bot className={`w-5 h-5 mt-0.5 flex-shrink-0 ${access.isHonorary ? "text-primary" : "text-muted-foreground"}`} />
+            <div className="flex-1">
+              <h3 className="font-bold text-sm flex items-center gap-1.5">
+                🤖 AI-tränaren
+                {!access.isHonorary && !access.loading && <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-secondary text-muted-foreground"><Lock className="w-3 h-3" />Hedersmedlem</span>}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                {access.isHonorary
+                  ? "Berätta om ditt mål i en chatt – AI:n ställer följdfrågorna, bygger en plan efter din historik och justerar den varje vecka."
+                  : "Låst: en personlig AI-plan som justeras varje vecka är en förmån för hedersmedlemmar."}
+              </p>
+            </div>
+            {access.isHonorary ? <ChevronRight className="w-4 h-4 text-muted-foreground mt-1 flex-shrink-0" /> : <Lock className="w-4 h-4 text-muted-foreground mt-1 flex-shrink-0" />}
+          </div>
+        </button>
 
         <button
           onClick={() => handleSelect(-2)}

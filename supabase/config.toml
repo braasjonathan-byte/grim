@@ -59,3 +59,6 @@ verify_jwt = false
 
 [functions.temp-password-login]
 verify_jwt = false
+
+[functions.ai-coach]
+verify_jwt = false

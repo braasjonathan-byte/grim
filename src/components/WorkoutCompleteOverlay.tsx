@@ -6,12 +6,16 @@ import { formatVolumeKg, formatDurationMin, formatCardioDistance, formatCardioPa
 import { hapticLight } from "@/lib/haptics";
 import { buildSurpriseReward, type SurpriseReward } from "@/lib/surpriseRewards";
 import { findWorkoutImprovements, type Improvement } from "@/lib/workoutImprovements";
+import type { HistorySession } from "@/lib/workoutHistory";
+import CoachSessionSummary from "@/components/aiCoach/CoachSessionSummary";
 
 interface WorkoutCompleteOverlayProps {
   open: boolean;
   title?: string;
   summary: WorkoutSummary | null;
   userId?: string;
+  /** Passet som just klarmarkerades (för coachens sammanfattning, endast hedersmedlemmar). */
+  session?: HistorySession | null;
   onClose: () => void;
 }
 
@@ -19,7 +23,7 @@ interface WorkoutCompleteOverlayProps {
  * Short "Bra jobbat!" celebration shown right after a workout is completed,
  * with a summary of sets, volume, exercises and any personal records.
  */
-const WorkoutCompleteOverlay = ({ open, title, summary, userId, onClose }: WorkoutCompleteOverlayProps) => {
+const WorkoutCompleteOverlay = ({ open, title, summary, userId, session, onClose }: WorkoutCompleteOverlayProps) => {
   const [surprise, setSurprise] = useState<SurpriseReward | null>(null);
   const [improvements, setImprovements] = useState<Improvement[]>([]);
 
@@ -105,7 +109,7 @@ const WorkoutCompleteOverlay = ({ open, title, summary, userId, onClose }: Worko
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 backdrop-blur-sm p-5 animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 backdrop-blur-sm p-5 animate-fade-in overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Passet klart"
@@ -119,7 +123,7 @@ const WorkoutCompleteOverlay = ({ open, title, summary, userId, onClose }: Worko
         <X className="w-4 h-4" />
       </button>
 
-      <div className="relative w-full max-w-sm text-center space-y-5 animate-scale-in">
+      <div className="relative w-full max-w-sm max-h-full overflow-y-auto text-center space-y-5 animate-scale-in pb-safe">
         <ConfettiBurst count={22} className="top-10" />
 
         <div className="relative mx-auto h-20 w-20 rounded-full bg-success/15 text-success flex items-center justify-center celebration-glow">
@@ -149,6 +153,8 @@ const WorkoutCompleteOverlay = ({ open, title, summary, userId, onClose }: Worko
             <p className="text-sm mt-1">{prs.join(", ")}</p>
           </div>
         )}
+
+        {userId && session ? <CoachSessionSummary userId={userId} session={session} /> : null}
 
         {improvements.map((imp, i) => (
           <div key={i} className="rounded-2xl bg-success/10 border border-success/30 p-3.5 text-left animate-scale-in">

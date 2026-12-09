@@ -11,6 +11,7 @@ import ImportedHealthSummary from "./ImportedHealthSummary";
 import { mainCardioEntry } from "@/lib/cardioHistory";
 import { sportKind } from "@/lib/pulseAnalysis";
 import { SESSION_HR_KEY } from "@/lib/sessionHeartRate";
+import { SavedCoachSummary } from "@/components/aiCoach/CoachSessionSummary";
 
 export const formatSessionDate = (d: string | null) =>
   d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Okänt datum";
@@ -97,6 +98,7 @@ export const WorkoutDetailDialog = ({ userId, session, onClose }: { userId: stri
 
           {!editing ? (
             <div className="space-y-3">
+              <SavedCoachSummary userId={userId} session={session} />
               {session.exercises.length === 0 && <p className="text-sm text-muted-foreground">Inga övningar loggade.</p>}
               {session.exercises.map((e) => (
                 <div key={e.name} className="rounded-xl bg-secondary/50 p-3">

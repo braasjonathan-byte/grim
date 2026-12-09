@@ -100,6 +100,19 @@ const toSession = (id: string, source: SessionSource, c: any, plans: any[], plan
   };
 };
 
+/**
+ * Ett nyss klarmarkerat pass i samma form som historiken, byggt direkt från raden som just sparades
+ * (passammanfattningen ska inte behöva vänta på att kön/cachen hunnit synka).
+ */
+export function sessionFromCompletion(
+  completion: Record<string, any>,
+  plans: Array<{ id?: string; session_name?: string | null; details?: string | null }>,
+  planStart: string | null,
+): HistorySession {
+  const id = completion.id ? `a-${completion.id}` : `a-${completion.week}-${completion.day}`;
+  return toSession(id, { kind: "active", planIds: plans.map((p) => p.id).filter((x): x is string => !!x) }, completion, plans, planStart);
+}
+
 export async function loadWorkoutHistory(userId: string): Promise<HistorySession[]> {
   const responses = await Promise.all([
     fetchOwnCompletions(userId),
