@@ -4,6 +4,7 @@ import "./index.css";
 import { applyTheme, getStoredThemeId, watchSystemTheme } from "./lib/themes";
 import { APP_VERSION } from "./lib/version";
 import { Capacitor } from "@capacitor/core";
+import { startAndroidBottomInset } from "./lib/androidBottomInset";
 
 const APP_VERSION_STORAGE_KEY = "grim_app_version";
 const APP_VERSION_REFRESH_KEY = `grim_version_refresh_${APP_VERSION}`;
@@ -16,6 +17,7 @@ if (IS_NATIVE_CAPACITOR) {
   document.documentElement.classList.add("native-capacitor");
   if (Capacitor.getPlatform() === "android") {
     document.documentElement.classList.add("native-android");
+    startAndroidBottomInset();
   }
 }
 
