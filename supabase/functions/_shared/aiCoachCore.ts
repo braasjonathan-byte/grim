@@ -78,6 +78,96 @@ export const LIMITS = {
   maxSummaryLineChars: 220,
 } as const;
 
+const WEEKDAY_ALIASES: Array<[RegExp, Weekday]> = [
+  [/^(mån|man|måndag|mandag|monday|mon)\.?$/i, "Mån"],
+  [/^(tis|tisdag|tuesday|tue)\.?$/i, "Tis"],
+  [/^(ons|onsdag|wednesday|wed)\.?$/i, "Ons"],
+  [/^(tors|tor|torsdag|thursday|thu)\.?$/i, "Tors"],
+  [/^(fre|fredag|friday|fri)\.?$/i, "Fre"],
+  [/^(lör|lor|lördag|lordag|saturday|sat)\.?$/i, "Lör"],
+  [/^(sön|son|söndag|sondag|sunday|sun)\.?$/i, "Sön"],
+];
+
+/** "måndag", "Mån." → "Mån"; okänt → null. */
+export function normalizeWeekday(v: unknown): Weekday | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  for (const [re, d] of WEEKDAY_ALIASES) if (re.test(t)) return d;
+  return null;
+}
+
+const GOAL_ALIASES: Array<[RegExp, GoalCategory]> = [
+  [/vikt|gå ner|gå ned|fett|smal/i, "viktnedgang"],
+  [/muskel|muskler|hypertrofi|bygga/i, "muskler"],
+  [/styrka|stark/i, "maxstyrka"],
+  [/kondition|löp|lopp|km|cykel|uthållig/i, "kondition"],
+  [/idrott|sport|fotboll|innebandy|hockey/i, "idrott"],
+  [/hälsa|må bra|må bättre|allmän/i, "halsa"],
+];
+
+export interface ProfileRepair { profile: CoachProfile; assumed: string[] }
+
+/**
+ * Gör en profil av AI:ns svar även om den är ofullständig eller har andra stavningar, så att
+ * "Bygg min plan" aldrig försvinner för att ett fält saknas. Saknade delar får försiktiga
+ * standardvärden som listas i `assumed` (visas för användaren).
+ */
+export function repairProfile(raw: unknown, conversation = ""): ProfileRepair {
+  const o: Record<string, unknown> = isObj(raw) ? raw : {};
+  const assumed: string[] = [];
+  const txt = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "");
+
+  let goal = txt(o.goal_category, 40).toLowerCase() as GoalCategory;
+  if (!GOAL_CATEGORIES.includes(goal)) {
+    const src = `${txt(o.goal_category, 200)} ${txt(o.goal_text, 400)} ${conversation}`;
+    goal = GOAL_ALIASES.find(([re]) => re.test(src))?.[1] ?? "halsa";
+    if (!txt(o.goal_category, 40)) assumed.push("mål");
+  }
+  let type = txt(o.training_type, 40).toLowerCase() as TrainingType;
+  if (!TRAINING_TYPES.includes(type)) {
+    const t = `${txt(o.training_type, 100)}`;
+    type = /båda|bada|både|mix|hybrid/i.test(t) ? "bada" : /styrk/i.test(t) ? "styrka" : /kondition|löp|cardio/i.test(t) ? "kondition" : "bada";
+    assumed.push("träningstyp");
+  }
+  const rawDays = Array.isArray(o.weekdays) ? o.weekdays : typeof o.weekdays === "string" ? o.weekdays.split(/[,\/]| och /) : [];
+  let days = WEEKDAYS.filter((d) => rawDays.some((x) => normalizeWeekday(x) === d));
+  if (!days.length) {
+    // Leta veckodagar i samtalet (hela namn eller förkortningar som egna ord).
+    const found = new Set<Weekday>();
+    for (const m of conversation.matchAll(/(måndag|tisdag|onsdag|torsdag|fredag|lördag|söndag|mån|tis|ons|tors|fre|lör|sön)/gi)) {
+      const d = normalizeWeekday(m[1]);
+      if (d) found.add(d);
+    }
+    days = WEEKDAYS.filter((d) => found.has(d));
+  }
+  if (!days.length) { days = ["Mån", "Ons", "Fre"]; assumed.push("veckodagar (mån, ons, fre)"); }
+
+  let minutes = Number(String(o.session_minutes ?? "").replace(",", ".").replace(/[^\d.]/g, ""));
+  if (!Number.isFinite(minutes) || minutes < 10 || minutes > 240) { minutes = 60; assumed.push("passlängd (60 min)"); }
+
+  const goalText = txt(o.goal_text, 400) || conversation.split("\n").find((l) => l.startsWith("Användaren:"))?.slice(11).trim().slice(0, 400) || "Bli bättre på min träning";
+  const raceRaw = txt(o.race_date, 20);
+  const race_date = /^\d{4}-\d{2}-\d{2}$/.test(raceRaw) ? raceRaw : null;
+
+  return {
+    profile: {
+      goal_category: goal,
+      goal_text: goalText,
+      experience: txt(o.experience, 400),
+      training_type: type,
+      weekdays: days,
+      session_minutes: Math.round(minutes),
+      equipment: txt(o.equipment, 400),
+      injuries: txt(o.injuries, 400),
+      preferences: txt(o.preferences, 400),
+      race_date,
+      race_distance: txt(o.race_distance, 60) || null,
+      sport: txt(o.sport, 60) || null,
+    },
+    assumed,
+  };
+}
+
 /** Behörighet: hedersmedlem eller admin enligt get_my_access_status. Allt annat nekas. */
 export function hasCoachAccess(row: unknown): boolean {
   const r = Array.isArray(row) ? row[0] : row;

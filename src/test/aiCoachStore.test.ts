@@ -167,10 +167,18 @@ describe("Behörighet på servern", () => {
   const sql = readFileSync("supabase/migrations/20261209090000_ai_coach.sql", "utf8");
 
   it("edge-funktionen kontrollerar hedersmedlemskap innan något AI-anrop görs", () => {
-    const gate = fn.indexOf("hasCoachAccess(acc)");
+    const serve = fn.indexOf("Deno.serve(");
+    const handler = fn.slice(serve);
+    const gate = handler.indexOf("hasCoachAccess(acc)");
+    expect(serve).toBeGreaterThan(0);
     expect(gate).toBeGreaterThan(0);
-    expect(fn.indexOf("get_my_access_status")).toBeLessThan(gate);
-    expect(fn.indexOf("await aiJson")).toBeGreaterThan(gate);
+    expect(handler.indexOf("get_my_access_status")).toBeLessThan(gate);
+    // generate startar planbygget först efter grinden
+    expect(handler.indexOf("keepaliveJsonResponse((signal) => buildPlan")).toBeGreaterThan(gate);
+    // intervju och sammanfattning anropar AI:n först efter grinden
+    for (const m of handler.matchAll(/await aiJson/g)) expect(m.index!).toBeGreaterThan(gate);
+    // planbygget (buildPlan) nås bara via generate efter grinden
+    expect(fn.slice(0, serve)).not.toContain("Deno.serve");
     expect(fn).toContain('code: "not_honorary" }, 403');
     expect(fn).toContain("MAX_BODY_BYTES");
     expect(fn).toContain("rate_limited");

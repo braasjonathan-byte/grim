@@ -12,7 +12,12 @@ import { buildHistoryContext } from "@/lib/aiCoach/historyContext";
 import { buildCatalogIndex, mapPlanToCatalog } from "@/lib/aiCoach/catalog";
 import { planStartDate } from "@/lib/aiCoach/planRows";
 import { callCoach, CoachError, loadActiveAiPlan, saveApprovedPlan, type ActiveAiPlan, type ChatMessage } from "@/lib/aiCoach/store";
-import { validateAiPlan, type AiPlan, type CoachProfile } from "../../../supabase/functions/_shared/aiCoachCore";
+import { repairProfile, validateAiPlan, type AiPlan, type CoachProfile } from "../../../supabase/functions/_shared/aiCoachCore";
+
+/** Efter så många egna svar visas "Bygg min plan" även om AI:n inte har sagt att intervjun är klar. */
+export const FORCE_BUILD_AFTER_ANSWERS = 2;
+type InterviewOut = { reply: string; quick_replies: string[]; done: boolean; profile: CoachProfile | null; partial_profile?: CoachProfile | null; assumed?: string[] };
+type Draft = { messages: ChatMessage[]; quick: string[]; profile: CoachProfile | null; partial?: CoachProfile | null; assumed?: string[] };
 import AiPlanPreview from "./AiPlanPreview";
 
 interface Props {
@@ -34,7 +39,6 @@ const GOAL_LABEL: Record<CoachProfile["goal_category"], string> = {
 const TYPE_LABEL: Record<CoachProfile["training_type"], string> = { styrka: "Styrka", kondition: "Kondition", bada: "Styrka och kondition" };
 
 const draftKey = (userId: string) => `grim_ai_coach_draft_${userId}`;
-type Draft = { messages: ChatMessage[]; quick: string[]; profile: CoachProfile | null };
 
 export const AiCoachLockedNotice = () => (
   <div className="rounded-lg border border-border bg-card p-4 flex items-start gap-3">
@@ -54,6 +58,8 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [quick, setQuick] = useState<string[]>([]);
   const [profile, setProfile] = useState<CoachProfile | null>(null);
+  const [partial, setPartial] = useState<CoachProfile | null>(null);
+  const [assumed, setAssumed] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +67,7 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
   const [active, setActive] = useState<ActiveAiPlan | null>(null);
   const historyRef = useRef<Promise<string> | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const buildRef = useRef<HTMLDivElement | null>(null);
   const started = useRef(false);
   const today = todayLocalDateKey();
 
@@ -78,8 +85,8 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
   // Utkast sparas för sessionen så att samtalet finns kvar om man råkar lämna vyn.
   useEffect(() => {
     if (!messages.length) return;
-    try { sessionStorage.setItem(draftKey(userId), JSON.stringify({ messages, quick, profile } satisfies Draft)); } catch { /* fullt */ }
-  }, [messages, quick, profile, userId]);
+    try { sessionStorage.setItem(draftKey(userId), JSON.stringify({ messages, quick, profile, partial, assumed } satisfies Draft)); } catch { /* fullt */ }
+  }, [messages, quick, profile, partial, assumed, userId]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -90,14 +97,17 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
     setBusy(true);
     setError(null);
     try {
-      const out = await callCoach<{ reply: string; quick_replies: string[]; done: boolean; profile: CoachProfile | null }>("interview", {
+      const out = await callCoach<InterviewOut>("interview", {
         messages: next,
         history: await history(),
         today,
       });
       setMessages([...next, { role: "assistant", content: out.reply }]);
       setQuick(out.done ? [] : out.quick_replies || []);
-      setProfile(out.done && out.profile ? out.profile : null);
+      // En redan klar profil behålls om AI:n fortsätter ställa frågor (t.ex. om användaren skriver något mer).
+      if (out.done && out.profile) setProfile(out.profile);
+      if (out.partial_profile) setPartial(out.partial_profile);
+      setAssumed(Array.isArray(out.assumed) ? out.assumed : []);
     } catch (e) {
       setError(e instanceof CoachError ? e.message : friendlyError(e, "AI-tränaren svarar inte just nu. Försök igen."));
     } finally {
@@ -115,6 +125,8 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
         setMessages(d.messages);
         setQuick(d.quick || []);
         setProfile(d.profile || null);
+        setPartial(d.partial || null);
+        setAssumed(d.assumed || []);
         return;
       }
     } catch { /* trasigt utkast */ }
@@ -126,7 +138,6 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
     const t = text.trim().slice(0, 1500);
     if (!t || busy) return;
     setInput("");
-    setProfile(null);
     const next: ChatMessage[] = [...messages, { role: "user", content: t }];
     setMessages(next);
     void ask(next);
@@ -137,20 +148,36 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
     setMessages([]);
     setQuick([]);
     setProfile(null);
+    setPartial(null);
+    setAssumed([]);
     setPlan(null);
     setStep("chat");
     void ask([]);
   };
 
+  const userAnswers = messages.filter((m) => m.role === "user").length;
+  const conversation = messages.map((m) => `${m.role === "user" ? "Användaren" : "AI-tränaren"}: ${m.content}`).join("\n");
+  /** Profilen som planen byggs på: AI:ns färdiga profil, annars delprofilen, lagad med standardvärden. */
+  const buildProfile = (): CoachProfile => repairProfile(profile ?? partial, conversation).profile;
+  const canBuild = !!profile || userAnswers >= FORCE_BUILD_AFTER_ANSWERS;
+
+  // När knappen "Bygg min plan" dyker upp rullas sidan dit, så att den inte hamnar utanför skärmen.
+  useEffect(() => {
+    if (canBuild && step === "chat") buildRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canBuild, profile]);
+
   const generate = async () => {
-    if (!profile) return;
+    if (!canBuild || busy) return;
+    const chosen = buildProfile();
+    setProfile(chosen);
     setStep("generating");
     setError(null);
     try {
       const catalog = exerciseLibrary.map((e) => e.name);
-      const out = await callCoach<{ plan: AiPlan }>("generate", { profile, history: await history(), catalog, today });
+      const out = await callCoach<{ plan: AiPlan }>("generate", { profile: chosen, messages, history: await history(), catalog, today });
       const mapped = mapPlanToCatalog(out.plan, buildCatalogIndex(catalog, exerciseTranslations));
-      const v = validateAiPlan(mapped, profile.weekdays.length);
+      const v = validateAiPlan(mapped, chosen.weekdays.length);
       if (!v.ok) throw new CoachError("AI-tränaren gav en plan som inte gick att använda. Försök igen.");
       setPlan(v.value);
       setStep("preview");
@@ -269,21 +296,31 @@ const AiCoachPlanner = ({ userId, onDone, onBack }: Props) => {
         </div>
       )}
 
-      {profile ? (
-        <div className="rounded-xl border border-primary/40 bg-primary/5 p-3 space-y-2">
-          <p className="text-sm font-bold">Så här har jag uppfattat dig</p>
-          <ul className="text-xs text-muted-foreground space-y-0.5">
-            <li>Mål: {GOAL_LABEL[profile.goal_category]} – {profile.goal_text}</li>
-            <li>Träning: {TYPE_LABEL[profile.training_type]} · {profile.session_minutes} min/pass</li>
-            <li>Dagar: {profile.weekdays.join(", ")}</li>
-            <li>Utrustning: {profile.equipment || "–"}</li>
-            <li>Skador/begränsningar: {profile.injuries || "inga"}</li>
-            {profile.race_date && <li>Lopp: {profile.race_distance || ""} {profile.race_date}</li>}
-          </ul>
-          <Button className="w-full" onClick={generate}><Sparkles className="w-4 h-4 mr-1" /> Bygg min plan</Button>
-          <p className="text-[11px] text-muted-foreground text-center">Vill du ändra något? Skriv det nedan.</p>
+      {canBuild ? (
+        <div className="rounded-xl border border-primary/40 bg-primary/5 p-3 space-y-2" data-testid="ai-coach-build" ref={buildRef}>
+          {profile ? (
+            <>
+              <p className="text-sm font-bold">Så här har jag uppfattat dig</p>
+              <ul className="text-xs text-muted-foreground space-y-0.5">
+                <li>Mål: {GOAL_LABEL[profile.goal_category]} – {profile.goal_text}</li>
+                <li>Träning: {TYPE_LABEL[profile.training_type]} · {profile.session_minutes} min/pass</li>
+                <li>Dagar: {profile.weekdays.join(", ")}</li>
+                <li>Utrustning: {profile.equipment || "–"}</li>
+                <li>Skador/begränsningar: {profile.injuries || "inga"}</li>
+                {profile.race_date && <li>Lopp: {profile.race_distance || ""} {profile.race_date}</li>}
+              </ul>
+            </>
+          ) : (
+            <p className="text-sm">Vill du bygga planen redan nu? Jag använder det du har berättat och fyller i resten med rimliga standardval. Du ser planen innan något sparas.</p>
+          )}
+          {assumed.length > 0 && profile && (
+            <p className="text-[11px] text-muted-foreground">Standardval används för: {assumed.join(", ")}.</p>
+          )}
+          <Button className="w-full" onClick={generate} disabled={busy}><Sparkles className="w-4 h-4 mr-1" /> Bygg min plan</Button>
+          <p className="text-[11px] text-muted-foreground text-center">Vill du ändra eller lägga till något? Skriv det nedan.</p>
         </div>
-      ) : quick.length > 0 && !busy ? (
+      ) : null}
+      {!profile && quick.length > 0 && !busy ? (
         <div className="flex flex-wrap gap-1.5">
           {quick.map((q) => (
             <button key={q} onClick={() => send(q)} className="text-xs px-3 py-1.5 rounded-full border border-border bg-card hover:border-primary/50">{q}</button>

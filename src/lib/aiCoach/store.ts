@@ -31,6 +31,13 @@ export class CoachError extends Error {
 /** Anropar ai-coach och översätter fel till svenska meddelanden. */
 export async function callCoach<T>(action: "interview" | "generate" | "summary", payload: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("ai-coach", { body: { action, ...payload } });
+  // Långa planbyggen svarar som en ström (blanksteg först) med HTTP 200; fel ligger då i kroppen med "status".
+  const streamedError = !error && data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string"
+    && typeof (data as { status?: unknown }).status === "number";
+  if (streamedError) {
+    const b = data as { error: string; code?: string };
+    throw new CoachError(b.error, b.code ? String(b.code) : null);
+  }
   if (error) {
     let message = "AI-tränaren svarar inte just nu. Försök igen om en stund.";
     let code: string | null = null;

@@ -3,19 +3,21 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { aiJson, AiError } from "../_shared/aiJson.ts";
+import { keepaliveJsonResponse } from "../_shared/keepaliveJson.ts";
 import {
   INTERVIEW_SCHEMA,
   LIMITS,
+  type CoachProfile,
   PLAN_SCHEMA,
   SUMMARY_SCHEMA,
   WEEKDAYS,
   acceptCoachText,
   fallbackCoachText,
   hasCoachAccess,
+  repairProfile,
   validateAiPlan,
   validateProfile,
   validateSummaryFacts,
-  type CoachProfile,
 } from "../_shared/aiCoachCore.ts";
 
 const json = (b: unknown, status = 200) =>
@@ -64,7 +66,7 @@ Regler:
 - Styrka: sets (heltal), reps som text (t.ex. "8", "8–10", "5+", "30 s"), load_kg utifrån historiken (t.ex. 65–80 % av uppskattad 1RM, avrundat till 2,5 kg) eller null om underlag saknas. cardio = null.
 - Kondition: övningsnamn som "Löpning", "Cykling", "Rodd", sets = 1, reps = "", load_kg = null och cardio med upplägget, t.ex. "30 min lugnt (zon 2)", "6×3 min hårt, 2 min vila" eller "8 km".
 - Progressiv överbelastning över veckorna, utgångsläge från historiken.
-- reason: en kort motivering (max 20 ord) för varje pass och varje övning, i peppande coachton.
+- reason: en kort motivering (max 12 ord) för varje pass och varje övning, i peppande coachton. Skriv kompakt, utan upprepningar, så att planen blir klar snabbt.
 - title: kort plannamn. summary: 2–3 meningar om upplägget, längden och varför.
 - Inga kostråd.`;
 
@@ -116,6 +118,43 @@ function profileText(p: CoachProfile): string {
     p.race_distance ? `Distans: ${p.race_distance}` : "",
     p.sport ? `Idrott: ${p.sport}` : "",
   ].filter(Boolean).join("\n");
+}
+
+async function buildPlan(
+  profile: CoachProfile,
+  body: Record<string, unknown>,
+  history: string,
+  today: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  try {
+      const catalog = (Array.isArray(body.catalog) ? body.catalog : [])
+        .filter((n: unknown) => typeof n === "string" && n.length <= 60)
+        .slice(0, LIMITS.maxCatalogNames) as string[];
+      const baseInput = [
+        `Dagens datum: ${today}`,
+        profileText(profile),
+        history ? `Historik i Grim (använd för startvikter och volym):\n${history}` : "Ingen träningshistorik i Grim – välj försiktiga startnivåer och låt load_kg vara null där underlag saknas.",
+        catalog.length ? `Appens övningskatalog:\n${catalog.join(", ")}` : "",
+        `Veckodagar i ordning: ${WEEKDAYS.filter((d) => profile.weekdays.includes(d)).join(", ")}`,
+      ].filter(Boolean).join("\n\n");
+      let lastError = "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const input = lastError ? `${baseInput}\n\nFörra försöket underkändes: ${lastError}. Rätta detta.` : baseInput;
+        const out = await aiJson<unknown>({ instructions: PLAN_INSTRUCTIONS, input, schemaName: "training_plan", schema: PLAN_SCHEMA, signal: signal });
+        const v = validateAiPlan(out, profile.weekdays.length);
+        if (v.ok) return json({ plan: v.value });
+        lastError = v.error;
+        console.warn("[ai-coach] plan rejected:", v.error);
+      }
+
+    return json({ error: "AI-tränaren lyckades inte bygga en giltig plan den här gången. Försök igen om en stund." }, 502);
+  } catch (e) {
+    if (signal.aborted) throw e;
+    if (e instanceof AiError) return json({ error: e.status === 429 || e.status === 402 ? e.message : "AI-tränaren svarar inte just nu. Försök igen om en stund." }, e.status === 429 ? 429 : 502);
+    console.error("[ai-coach] generate error", e instanceof Error ? e.message : String(e));
+    return json({ error: "Något gick fel. Försök igen om en stund." }, 500);
+  }
 }
 
 Deno.serve(async (req) => {
@@ -176,39 +215,27 @@ Deno.serve(async (req) => {
       const reply = clip(out?.reply, 1200).trim() || "Berätta gärna lite mer!";
       const quick = (Array.isArray(out?.quick_replies) ? out.quick_replies : [])
         .filter((q) => typeof q === "string" && q.trim()).slice(0, 6).map((q) => q.trim().slice(0, 40));
+      const conversation = messages.join("\n");
       if (out?.done) {
-        const p = validateProfile(out.profile);
-        if (p.ok) return json({ reply, quick_replies: [], done: true, profile: p.value });
-        // Ofullständig profil: fortsätt intervjun i stället för att gissa.
-        return json({ reply: `${reply}\n\nJag behöver bara dubbelkolla en sak: vilka veckodagar och hur långa pass passar dig?`, quick_replies: [], done: false, profile: null });
+        // Profilen lagas i stället för att underkännas, så att knappen "Bygg min plan" alltid kommer fram.
+        const r = repairProfile(out.profile, conversation);
+        return json({ reply, quick_replies: [], done: true, profile: r.profile, assumed: r.assumed });
       }
-      return json({ reply, quick_replies: quick, done: false, profile: null });
+      // Delprofil även innan intervjun är klar: appen visar "Bygg min plan" efter några svar så att användaren kan gå vidare själv.
+      const partial = repairProfile(out?.profile, conversation);
+      return json({ reply, quick_replies: quick, done: false, profile: null, partial_profile: partial.profile, assumed: partial.assumed });
     }
 
     if (action === "generate") {
-      const p = validateProfile(body.profile);
-      if (!p.ok) return json({ error: "Svaren från intervjun är ofullständiga. Prova att svara på frågorna igen." }, 400);
-      const profile = p.value;
-      const catalog = (Array.isArray(body.catalog) ? body.catalog : [])
-        .filter((n: unknown) => typeof n === "string" && n.length <= 60)
-        .slice(0, LIMITS.maxCatalogNames) as string[];
-      const baseInput = [
-        `Dagens datum: ${today}`,
-        profileText(profile),
-        history ? `Historik i Grim (använd för startvikter och volym):\n${history}` : "Ingen träningshistorik i Grim – välj försiktiga startnivåer och låt load_kg vara null där underlag saknas.",
-        catalog.length ? `Appens övningskatalog:\n${catalog.join(", ")}` : "",
-        `Veckodagar i ordning: ${WEEKDAYS.filter((d) => profile.weekdays.includes(d)).join(", ")}`,
-      ].filter(Boolean).join("\n\n");
-      let lastError = "";
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const input = lastError ? `${baseInput}\n\nFörra försöket underkändes: ${lastError}. Rätta detta.` : baseInput;
-        const out = await aiJson<unknown>({ instructions: PLAN_INSTRUCTIONS, input, schemaName: "training_plan", schema: PLAN_SCHEMA, signal: req.signal });
-        const v = validateAiPlan(out, profile.weekdays.length);
-        if (v.ok) return json({ plan: v.value });
-        lastError = v.error;
-        console.warn("[ai-coach] plan rejected:", v.error);
-      }
-      return json({ error: "AI-tränaren lyckades inte bygga en giltig plan den här gången. Försök igen om en stund." }, 502);
+      // Saknad eller ofullständig profil lagas med standardvärden i stället för att stoppa planbygget.
+      const conv = (Array.isArray(body.messages) ? body.messages : [])
+        .filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+        .slice(-LIMITS.maxChatTurns)
+        .map((m: any) => `${m.role === "user" ? "Användaren" : "AI-tränaren"}: ${m.content.slice(0, LIMITS.maxChatChars)}`)
+        .join("\n");
+      const p = { value: repairProfile(body.profile, conv).profile };
+      // Planbygget kan ta längre än 150 s; strömmen med blanksteg håller anropet vid liv.
+      return keepaliveJsonResponse((signal) => buildPlan(p.value, body, history, today, signal), { headers: corsHeaders });
     }
 
     // action === "summary"
