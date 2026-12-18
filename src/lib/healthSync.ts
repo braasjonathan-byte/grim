@@ -525,6 +525,11 @@ export function isHealthSupported() {
   return Capacitor.isNativePlatform();
 }
 
+/** Namnet på telefonens hälsoapp i texter som användaren ser. */
+export function healthAppName(platform: string = Capacitor.getPlatform()): string {
+  return platform === "ios" ? "Apple Hälsa" : "Health Connect";
+}
+
 export async function isHealthAvailable(): Promise<boolean> {
   const plugin = loadPlugin();
   if (!plugin) return false;
@@ -828,6 +833,19 @@ export async function openHealthSettings(): Promise<HealthSettingsResult> {
   const plugin = loadPlugin();
   if (!plugin) throw new HealthError("unknown", "Hälsodata är inte tillgängligt i den här appen.");
   healthLog("opening app health permissions");
+  if (Capacitor.getPlatform() === "ios") {
+    try {
+      await withTimeout(
+        (plugin as unknown as { openAppleHealthSettings: () => Promise<void> }).openAppleHealthSettings(),
+        12000,
+        "Apple Hälsa svarade inte.",
+      );
+      return { opened: "apple-health" };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new HealthError("launcher-setup", `Kunde inte öppna Apple Hälsa. (${detail})`);
+    }
+  }
   try {
     // V2 provar upp till fem vägar med 1,5 s kontroll per väg – ge den tid.
     const res = await withTimeout(

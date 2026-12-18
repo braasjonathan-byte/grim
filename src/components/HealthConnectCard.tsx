@@ -48,6 +48,7 @@ import {
   getBackgroundSyncState,
   isBackgroundSyncEnabled,
   type BackgroundSyncState,
+  healthAppName,
 } from "@/lib/healthSync";
 import { isHealthWriteEnabled, setHealthWriteEnabled, syncGrimWorkoutsToHealth } from "@/lib/healthWriteSync";
 import { isNutritionWriteEnabled, setNutritionWriteEnabled, syncNutritionToHealth, requestNutritionWriteAccess } from "@/lib/nutritionHealthWrite";
@@ -192,14 +193,14 @@ const HealthConnectCard = () => {
     if (openingRef.current) return;
     openingRef.current = true;
     setOpeningPermissions(true);
-    toast.message("Öppnar Health Connect…");
+    toast.message(`Öppnar ${healthAppName()}…`);
     try {
       const res = await openHealthPermissions();
-      toast.success("Health Connect öppnades. Tillåt Grim och gå tillbaka till appen.", {
+      toast.success(`${healthAppName()} öppnades. Tillåt Grim och gå tillbaka till appen.`, {
         description: res.result.opened ? `Väg: ${res.result.opened}` : undefined,
       });
     } catch (err) {
-      reportError(err, "Kunde inte öppna Health Connect-inställningarna");
+      reportError(err, `Kunde inte öppna inställningarna i ${healthAppName()}`);
     } finally {
       openingRef.current = false;
       setOpeningPermissions(false);
@@ -242,7 +243,7 @@ const HealthConnectCard = () => {
         if (current && !current.activity) {
           throw new HealthError(
             "denied",
-            "Grim är inte kopplat till Health Connect. Tryck på Behörigheter, tillåt Grim (Steg, Aktiva kalorier) och tryck sedan på Synka hälsodata igen.",
+            `Grim är inte kopplat till ${healthAppName()}. Tryck på Behörigheter, tillåt Grim (Steg, Aktiva kalorier) och tryck sedan på Synka hälsodata igen.`,
           );
         }
       }
@@ -520,10 +521,12 @@ const HealthConnectCard = () => {
             {connected ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Activity className="h-4 w-4 shrink-0" />}
             <span>
               {accessError && !connected
-                ? `Kunde inte läsa Grims behörigheter från Health Connect (${accessError}). Tryck på Synka hälsodata för att hämta ändå.`
+                ? `Kunde inte läsa Grims behörigheter från ${healthAppName()} (${accessError}). Tryck på Synka hälsodata för att hämta ändå.`
                 : connected
-                ? "Kopplingen är aktiv – Grim läser din hälsodata (t.ex. Samsung Health via Health Connect)."
-                : "Inte kopplad ännu. Tryck på Behörigheter, tillåt Grim i Health Connect och tryck sedan på Synka hälsodata."}
+                ? healthAppName() === "Health Connect"
+                  ? "Kopplingen är aktiv – Grim läser din hälsodata (t.ex. Samsung Health via Health Connect)."
+                  : `Kopplingen är aktiv – Grim läser din hälsodata från ${healthAppName()}.`
+                : `Inte kopplad ännu. Tryck på Behörigheter, tillåt Grim i ${healthAppName()} och tryck sedan på Synka hälsodata.`}
             </span>
           </div>
           {access && (
@@ -545,7 +548,7 @@ const HealthConnectCard = () => {
           )}
           {access?.workouts && (
             <p className="text-[11px] leading-snug text-muted-foreground">
-              Vill du se kartan för importerade pass? Tillåt «Träningsrutter» för Grim i Health Connect.
+              Vill du se kartan för importerade pass? Tillåt «Träningsrutter» för Grim i {healthAppName()}.
             </p>
           )}
           {access && missing.length > 0 && (
@@ -566,9 +569,9 @@ const HealthConnectCard = () => {
                     throw new HealthError("denied", "Allt är inte tillåtet ännu.");
                   })
                   .catch(() => {
-                    toast.message("Öppnar Health Connect…");
+                    toast.message(`Öppnar ${healthAppName()}…`);
                     return openHealthSettings()
-                      .then(() => toast.success("Health Connect öppnades. Tillåt Grim och gå tillbaka till appen."))
+                      .then(() => toast.success(`${healthAppName()} öppnades. Tillåt Grim och gå tillbaka till appen.`))
                       .catch((err) => reportError(err, "Kunde inte öppna behörigheterna"));
                   });
               }}

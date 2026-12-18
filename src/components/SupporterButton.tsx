@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useAccessLevel } from "@/hooks/useAccessLevel";
+import { canOfferPurchases } from "@/lib/purchases";
 
 interface SupporterButtonProps {
   userId: string;
@@ -136,23 +137,28 @@ const SupporterButton = ({ userId }: SupporterButtonProps) => {
             Tack för att du supportar Grim! 💪
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleManage}
-          disabled={portalLoading}
-          className="text-xs h-7 px-2 self-start"
-        >
-          {portalLoading ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
-          ) : (
-            <ExternalLink className="w-3 h-3" />
-          )}
-          Hantera medlemskap
-        </Button>
+        {canOfferPurchases() && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleManage}
+            disabled={portalLoading}
+            className="text-xs h-7 px-2 self-start"
+          >
+            {portalLoading ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <ExternalLink className="w-3 h-3" />
+            )}
+            Hantera medlemskap
+          </Button>
+        )}
       </div>
     );
   }
+
+  // iPhone-appen: inget köp, pris eller betalningslänk (se src/lib/purchases.ts).
+  if (!canOfferPurchases()) return null;
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>

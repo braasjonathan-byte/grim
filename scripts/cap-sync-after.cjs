@@ -14,6 +14,11 @@ const path = require("path");
 
 const platform = process.env.CAPACITOR_PLATFORM_NAME;
 const root = path.join(__dirname, "..");
+if (platform === "ios") {
+  // iOS: ta bort live-laddningen så App Store-bygget kör den inbyggda koden.
+  execFileSync(process.execPath, [path.join(__dirname, "patch-ios-config.cjs")], { stdio: "inherit", cwd: root });
+  process.exit(0);
+}
 if (platform && platform !== "android") process.exit(0);
 if (!fs.existsSync(path.join(root, "android", "app", "src", "main", "AndroidManifest.xml"))) {
   console.log("[cap-sync-after] android/ saknas – inget att patcha.");

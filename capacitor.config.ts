@@ -33,6 +33,27 @@ const config: CapacitorConfig = {
   ios: {
     // Lock to portrait on iOS
     contentInset: 'always',
+    // iOS kör alltid den inbyggda webbkoden: scripts/patch-ios-config.cjs tar
+    // bort server.url ur den genererade iOS-konfigurationen vid varje sync.
+    // send-intent (Android-delning in i appen) lämnas utanför iOS-bygget.
+    includePlugins: [
+      '@capacitor/app',
+      '@capacitor/haptics',
+      '@capacitor/screen-orientation',
+      '@capacitor/push-notifications',
+      '@capacitor/local-notifications',
+      '@capacitor/status-bar',
+      '@capacitor/camera',
+      '@capacitor/dialog',
+      '@capacitor-mlkit/barcode-scanning',
+      'capacitor-native-settings',
+      '@capacitor-community/bluetooth-le',
+      '@capacitor-community/keep-awake',
+      '@capacitor-community/text-to-speech',
+      '@capacitor-firebase/app',
+      '@capacitor-firebase/crashlytics',
+      'capacitor-health',
+    ],
   },
   plugins: {
     CapacitorHttp: {

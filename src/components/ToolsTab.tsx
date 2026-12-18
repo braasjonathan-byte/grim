@@ -60,11 +60,12 @@ import ProfileCompletenessBanner from "@/components/ProfileCompletenessBanner";
 import HeartRateConnectCard from "@/components/HeartRateConnectCard";
 import FormCheckCard from "@/components/FormCheckCard";
 import HealthConnectCard from "@/components/HealthConnectCard";
-import { isHealthSupported } from "@/lib/healthSync";
+import { healthAppName, isHealthSupported } from "@/lib/healthSync";
 import { toast } from "sonner";
 import { getAdminGroups } from "@/components/admin/adminCatalog";
 import type { SettingsCategory } from "@/components/SettingsPanel";
 
+import { canOfferPurchases } from "@/lib/purchases";
 const SupporterButton = lazyRetry(() => import("@/components/SupporterButton"));
 const ProfileTab = lazyRetry(() => import("@/components/ProfileTab"));
 
@@ -296,7 +297,7 @@ const ToolsTab = ({ userId, isAdmin, isHonorary, userRole, onViewUserPlan, onLog
                 {
                   id: "health-sync",
                   title: "Hälsodata",
-                  subtitle: "Hämta steg och aktiva kalorier från Apple Health eller Health Connect",
+                  subtitle: `Hämta steg och aktiva kalorier från ${healthAppName()}`,
                   icon: Activity,
                   keywords: "hälsa health connect apple health steg kalorier klocka",
                   content: () => <HealthConnectCard />,
@@ -331,14 +332,18 @@ const ToolsTab = ({ userId, isAdmin, isHonorary, userRole, onViewUserPlan, onLog
               setSubView("settings");
             },
           },
-          {
-            id: "supporter",
-            title: "Hantera medlemskap",
-            subtitle: "Stöd appen och se din prenumeration",
-            icon: Heart,
-            keywords: "supporter prenumeration betalning stripe",
-            content: () => <SupporterButton userId={userId} />,
-          },
+          ...(canOfferPurchases()
+            ? [
+                {
+                  id: "supporter",
+                  title: "Hantera medlemskap",
+                  subtitle: "Stöd appen och se din prenumeration",
+                  icon: Heart,
+                  keywords: "supporter prenumeration betalning stripe",
+                  content: () => <SupporterButton userId={userId} />,
+                },
+              ]
+            : []),
           {
             id: "referral",
             title: "Bjud in en vän",

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>sv</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>sv</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+        <string>Grim</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+    <key>UISceneConfigurations</key>
+    <dict>
+      <key>UIWindowSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+            <key>UISceneConfigurationName</key>
+            <string>Default Configuration</string>
+            <key>UISceneDelegateClassName</key>
+            <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+            <key>UISceneStoryboardFile</key>
+            <string>Main</string>
+        </dict>
+      </array>
+    </dict>
+	</dict>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Grim använder kameran för att skanna streckkoder, fota måltider, filma formkoll och ta profil- och inläggsbilder.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Grim använder mikrofonen när du beskriver en måltid med rösten eller filmar en formkoll.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Grim behöver åtkomst till dina bilder när du väljer en profilbild, ett inlägg eller en måltidsbild.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Grim sparar delningsbilder av dina pass i ditt bildbibliotek när du väljer det.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Grim använder Bluetooth för att ansluta till din pulsmätare under passet.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Grim läser steg, aktiva kalorier och genomförda pass från Apple Hälsa för att visa din aktivitet och låta dig importera pass.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Grim sparar bara data i Apple Hälsa om du själv slår på det.</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+</dict>
+</plist>

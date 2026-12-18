@@ -3,6 +3,7 @@ import { Crown, Palette, ChevronDown, Check, Sparkles } from "lucide-react";
 import { THEMES, applyTheme, storeThemeId } from "@/lib/themes";
 import { supabase } from "@/integrations/supabase/client";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { canOfferPurchases } from "@/lib/purchases";
 
 interface ThemePickerProps {
   userId: string;
@@ -92,7 +93,7 @@ const ThemePicker = ({ userId, isHonorary, currentTheme, onThemeChange }: ThemeP
               </div>
             </div>
 
-            {!isHonorary && (
+            {!isHonorary && canOfferPurchases() && (
               <button
                 type="button"
                 onClick={openSupporter}

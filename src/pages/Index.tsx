@@ -42,6 +42,7 @@ import { Capacitor } from "@capacitor/core";
 import { logCrashlyticsMessage, recordError, setCrashlyticsUserId } from "@/lib/crashlytics";
 import { refreshAccessLevel } from "@/hooks/useAccessLevel";
 import { NAV_BOTTOM } from "@/lib/navViewportAnchor";
+import { canOfferPurchases } from "@/lib/purchases";
 
 
 
@@ -119,9 +120,11 @@ const GrimInfoDialog = () => {
             <li>📸 Skicka bilder i supportchatten</li>
             <li>⚡ Snabbsvar på vanliga frågor</li>
           </ul>
-          <p className="text-xs text-muted-foreground italic">
-            Bli Supporter för att få tillgång – hitta Grim i chatten!
-          </p>
+          {canOfferPurchases() && (
+            <p className="text-xs text-muted-foreground italic">
+              Bli Supporter för att få tillgång – hitta Grim i chatten!
+            </p>
+          )}
         </div>
         <button onClick={handleClose} className="w-full py-2.5 bg-primary text-primary-foreground font-semibold rounded-md text-sm mt-2">
           Förstått!

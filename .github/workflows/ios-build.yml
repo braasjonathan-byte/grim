@@ -1,0 +1,48 @@
+name: Capacitor iOS Build check (no signing)
+
+# Kontrollerar att iPhone-projektet går att kompilera. Körs bara manuellt,
+# eftersom macOS-minuter kostar mer än Linux. Bygget signeras inte och laddas
+# inte upp till App Store – se docs/ios-release.md för riktiga släpp.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build web
+        env:
+          VITE_ENABLE_NATIVE_PUSH: "true"
+        run: npm run build
+
+      - name: Sync iOS project
+        run: npx cap sync ios
+
+      - name: Verify bundled web code (no live server URL)
+        run: |
+          node -e "const c=require('./ios/App/App/capacitor.config.json'); if (c.server && c.server.url) { console.error('server.url finns kvar i iOS-konfigurationen'); process.exit(1); }"
+
+      - name: Build for iPhone without signing
+        working-directory: ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 80

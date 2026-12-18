@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Moon, Footprints, HeartPulse, Gauge, Scale, ChevronRight, CalendarRange } from "lucide-react";
 import type { HealthDay } from "@/lib/healthSync";
-import { readBodyComposition, isHealthSupported, type BodyComposition } from "@/lib/healthSync";
+import { readBodyComposition, isHealthSupported, type BodyComposition, healthAppName } from "@/lib/healthSync";
 import { computeReadiness } from "@/lib/readiness";
 import { toLocalDateKey } from "@/lib/dateUtils";
 
@@ -126,7 +126,7 @@ export default function HomeHealthTrends({ days }: Props) {
           <button onClick={() => readBodyComposition(true).then(setBody).catch(() => {})} className="rounded-2xl border border-dashed border-border bg-card p-3 text-left space-y-1">
             <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1"><Scale className="w-3 h-3" /> Kropp</p>
             <p className="text-xs">Visa fett % och fettfri massa från din smartvåg</p>
-            <p className="text-[10px] text-primary font-semibold">Tillåt i Health Connect</p>
+            <p className="text-[10px] text-primary font-semibold">Tillåt i {healthAppName()}</p>
           </button>
         ) : null}
       </div>

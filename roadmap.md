@@ -1,5 +1,15 @@
 # Roadmap
 
+## iPhone-appen för App Store 18 december 2026
+- [x] iPhone-projekt tillagt (bara iPhone, stående, iOS 15.5+) med behörighetstexter, ikon, startbild, HealthKit- och notisbehörighet.
+- [x] iPhone kör inbyggd webbkod; Stripe-köp, pris och betalningslänk dolda i iPhone-appen; hälsotexter säger Apple Hälsa.
+- [x] Notiser förberedda via samma FCM-utskick; butikstexter i store/app-store-listing.md och steg i docs/ios-release.md.
+- [ ] Första kompileringen: kör GitHub-flödet "Capacitor iOS Build check" (kräver macOS, inte tillgängligt här).
+- [ ] Apple Developer-konto, signering, GoogleService-Info.plist och APNs-nyckel i Firebase; kräver ägarens konton.
+- [ ] Test på riktig iPhone och skärmbilder till App Store.
+- [ ] Beslut: Apple-köp för Supporter i iPhone-appen eller fortsatt dolt.
+- [ ] Apple Hälsa-export, widget och vilotimer på låsskärmen för iPhone (finns bara på Android).
+
 ## Admin password reset 26 November 2026
 - [x] Replace rejected shared password with a cryptographically random temporary password; preserve auth protection and change-required behavior.
 - [x] 15 regression tests passed; reset function deployed; live authenticated validation/unknown-member checks passed. Signed-in mobile admin confirmation, cancellation, mocked success and password clearing verified; no real member credentials changed.
