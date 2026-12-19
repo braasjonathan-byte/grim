@@ -7,6 +7,7 @@ const MAX_SNAPSHOTS = 7;
 
 export interface DataSnapshot {
   id: string;
+  userId?: string;
   timestamp: string;
   label: string;
   data: {
@@ -42,6 +43,17 @@ function todayKey() {
   return new Date().toISOString().split("T")[0];
 }
 
+function snapshotId(userId: string, day = todayKey()) {
+  return `${userId}:${day}`;
+}
+
+function belongsToUser(snapshot: DataSnapshot, userId: string) {
+  if (snapshot.userId) return snapshot.userId === userId;
+  // Äldre ögonblicksbilder saknade användar-id. Visa dem bara om id:t är dagens
+  // datum (samma enhet, samma inloggade användare som tog dem).
+  return snapshot.id === todayKey() || snapshot.id.startsWith(`${userId}:`);
+}
+
 async function fetchSnapshotData(userId: string) {
   // Only fetch the two most critical tables for backup purposes
   // Profile, plans, and completions are the core data worth snapshotting
@@ -61,12 +73,17 @@ async function fetchSnapshotData(userId: string) {
   };
 }
 
-export function getSnapshotSummaries(): { id: string; timestamp: string; label: string }[] {
-  return getSnapshots().map(s => ({ id: s.id, timestamp: s.timestamp, label: s.label }));
+export function getSnapshotSummaries(userId?: string | null): { id: string; timestamp: string; label: string }[] {
+  const all = getSnapshots();
+  const scoped = userId ? all.filter((s) => belongsToUser(s, userId)) : all;
+  return scoped.map(s => ({ id: s.id, timestamp: s.timestamp, label: s.label }));
 }
 
-export function getSnapshotById(id: string): DataSnapshot | undefined {
-  return getSnapshots().find(s => s.id === id);
+export function getSnapshotById(id: string, userId?: string | null): DataSnapshot | undefined {
+  const found = getSnapshots().find(s => s.id === id);
+  if (!found) return undefined;
+  if (userId && !belongsToUser(found, userId)) return undefined;
+  return found;
 }
 
 export function useDataSnapshots(userId: string | null) {
@@ -75,22 +92,25 @@ export function useDataSnapshots(userId: string | null) {
 
     const existing = getSnapshots();
     const today = todayKey();
+    const id = snapshotId(userId, today);
 
-    // Only one snapshot per day
-    if (existing.some(s => s.id === today)) return;
+    // Bara en ögonblicksbild per användare och dag
+    if (existing.some(s => s.id === id || (s.userId === userId && s.id === today))) return;
 
     const data = await fetchSnapshotData(userId);
     const now = new Date();
     const snapshot: DataSnapshot = {
-      id: today,
+      id,
+      userId,
       timestamp: now.toISOString(),
       label: now.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" }),
       data,
     };
 
-    const updated = [...existing, snapshot].slice(-MAX_SNAPSHOTS);
-    saveSnapshots(updated);
-    console.log("[Grim] Daily snapshot saved:", today);
+    const others = existing.filter((s) => s.userId && s.userId !== userId);
+    const mine = [...existing.filter((s) => belongsToUser(s, userId) && s.id !== id), snapshot].slice(-MAX_SNAPSHOTS);
+    saveSnapshots([...others, ...mine]);
+    console.log("[Grim] Daily snapshot saved:", id);
   }, [userId]);
 
   // Take snapshot on mount (once per day)

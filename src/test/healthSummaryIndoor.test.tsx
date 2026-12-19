@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import ImportedHealthSummary from "@/components/workout/ImportedHealthSummary";
 import { HC_META_KEY } from "@/lib/healthWorkoutMeta";
 
-describe("Från Health Connect-rutan och stigning", () => {
+describe("Hälsosammanfattning och stigning", () => {
   it("döljer stigning på äldre inomhuspass utan inomhusmärke, men visar den utomhus", () => {
     const lw = { [HC_META_KEY]: JSON.stringify({ elev: 85, kcal: 500 }), "__cond__Spinning": JSON.stringify({ time: "60" }) };
     const spin = render(<ImportedHealthSummary loggedWeights={lw} />);

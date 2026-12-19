@@ -105,7 +105,7 @@ const DeleteAccount = () => {
             disabled={loading}
             className="w-full"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Radera mitt konto permanent"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Radera mitt konto"}
           </Button>
           <Button variant="outline" onClick={() => navigate(-1)} disabled={loading}>
             Avbryt

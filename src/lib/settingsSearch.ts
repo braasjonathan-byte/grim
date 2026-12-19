@@ -25,7 +25,10 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { label: "Medlemskap", category: "account", keywords: "köp kvitto prenumeration", anchor: "" },
 ];
 export const normalizeSearch = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-export function searchSettings(query: string) {
+export function searchSettings(query: string, opts?: { includeMembership?: boolean }) {
   const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
-  return terms.length ? SETTING_ENTRIES.filter(e => terms.every(t => normalizeSearch(`${e.label} ${e.keywords}`).includes(t))) : [];
+  const entries = opts?.includeMembership === false
+    ? SETTING_ENTRIES.filter((e) => e.label !== "Medlemskap")
+    : SETTING_ENTRIES;
+  return terms.length ? entries.filter(e => terms.every(t => normalizeSearch(`${e.label} ${e.keywords}`).includes(t))) : [];
 }

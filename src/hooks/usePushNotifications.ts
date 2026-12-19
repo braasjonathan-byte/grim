@@ -147,6 +147,7 @@ export function usePushNotifications(userId: string | null) {
   }, [userId]);
 
   useEffect(() => {
+    subscribedRef.current = false;
     if (userId) {
       subscribe();
     }

@@ -1,4 +1,5 @@
 import { HC_META_KEY, isIndoorWorkoutType, parseHealthMeta, type HealthMeta } from "@/lib/healthWorkoutMeta";
+import { healthAppName } from "@/lib/healthSync";
 
 const sv = (n: number) => String(Math.round(n)).replace(".", ",");
 
@@ -31,7 +32,7 @@ const ImportedHealthSummary = ({ loggedWeights }: { loggedWeights: unknown }) =>
   if (!meta || (rows.length === 0 && !meta.title && !meta.notes)) return null;
   return (
     <div className="rounded-xl bg-secondary/50 p-3 space-y-1.5" data-testid="hc-summary">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Från Health Connect</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Från {healthAppName()}</p>
       {meta.title && <p className="text-sm font-semibold">{meta.title}</p>}
       {meta.notes && <p className="text-xs text-muted-foreground whitespace-pre-line">{meta.notes}</p>}
       {rows.length > 0 && (

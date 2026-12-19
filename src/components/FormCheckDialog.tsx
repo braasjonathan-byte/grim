@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { friendlyError } from "@/lib/friendlyError";
+import { waitForVideoSeek } from "@/lib/videoSeek";
 
 interface Aspect { rating?: string; comment?: string }
 interface FormFeedback {
@@ -70,11 +71,7 @@ async function extractFrames(file: File): Promise<Clip> {
     const times: number[] = [];
     for (let i = 0; i < MAX_FRAMES; i++) {
       const time = (duration * (i + 0.5)) / MAX_FRAMES;
-      await new Promise<void>((resolve) => {
-        const onSeeked = () => { video.removeEventListener("seeked", onSeeked); resolve(); };
-        video.addEventListener("seeked", onSeeked);
-        video.currentTime = Math.min(time, Math.max(duration - 0.05, 0));
-      });
+      await waitForVideoSeek(video, Math.min(time, Math.max(duration - 0.05, 0)));
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       frames.push(canvas.toDataURL("image/jpeg", 0.7));
       times.push(Number(video.currentTime.toFixed(2)));

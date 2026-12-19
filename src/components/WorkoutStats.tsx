@@ -391,6 +391,7 @@ const WorkoutStats = ({ userId }: WorkoutStatsProps) => {
   };
 
   useEffect(() => {
+    let cancelled = false;
     setStatsLoading(true); setStatsError(false);
     Promise.all([
       supabase.from("profiles").select("weight_kg, plan_start_date").eq("user_id", userId).maybeSingle(),
@@ -411,6 +412,7 @@ const WorkoutStats = ({ userId }: WorkoutStatsProps) => {
         .eq("user_id", userId)
         .order("unlocked_at", { ascending: false }),
     ]).then(async (responses) => {
+      if (cancelled) return;
       if (responses.some(response => response.error)) throw new Error("Stats unavailable");
       const [{ data: profileData }, { data: compData }, { data: planData }, { data: challengeData }, { data: archiveData }, { data: achievementData }] = responses;
       let profileStartDate: Date | null = null;
@@ -486,6 +488,7 @@ const WorkoutStats = ({ userId }: WorkoutStatsProps) => {
       const storedAchievementIds = ((achievementData || []) as any[]).map((row) => row.achievement_id);
       const historicalAchievementMetrics = calculateAchievementMetrics([...achievementActiveCompletions, ...archivedCompletions], cCounts.all);
       const newlyUnlocked = await unlockEarnedAchievements(userId, historicalAchievementMetrics);
+      if (cancelled) return;
       const stamps: Record<string, string> = {};
       for (const row of ((achievementData || []) as any[])) {
         if (row?.achievement_id && row?.unlocked_at) stamps[row.achievement_id] = row.unlocked_at;
@@ -540,7 +543,8 @@ const WorkoutStats = ({ userId }: WorkoutStatsProps) => {
           year: isoStart.year
         });
       }
-    }).catch(() => setStatsError(true)).finally(() => setStatsLoading(false));
+    }).catch(() => { if (!cancelled) setStatsError(true); }).finally(() => { if (!cancelled) setStatsLoading(false); });
+    return () => { cancelled = true; };
   }, [userId, retry]);
 
   const hasLoggedData = (c: CompletionRecord) => hasCompletionEvidence(c);

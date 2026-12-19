@@ -11,7 +11,7 @@ iPhone-projektet ligger i `ios/` med:
 - **Inbyggd webbkod.** Android laddar `grim.lovable.app` live. iPhone kör koden som byggs in i appen. Ändringar når iPhone först med en ny version i TestFlight / App Store.
 - **Inget Stripe-köp.** `src/lib/purchases.ts` döljer köpknappar, priser, Supporter-dialoger och låsta Supporter-teman för användare utan medlemskap i iPhone-appen. Befintliga Supporters behåller sin åtkomst.
 - **Notiser** går via samma FCM-utskick som Android (`AppDelegate.swift` byter Apples APNs-token mot en FCM-token).
-- **Hälsodata** läser steg, aktiva kalorier och pass från Apple Hälsa (skrivning/bakgrundssynk/widget finns bara på Android).
+- **Hälsodata** läser steg, aktiva kalorier, puls, sömn, vikt och pass från Apple Hälsa (skrivning/bakgrundssynk/widget finns bara på Android).
 - Bara iPhone (ingen iPad), stående läge, iOS 15.5 eller senare.
 
 ---
