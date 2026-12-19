@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repo
@@ -37,7 +37,20 @@ jobs:
 
       - name: Verify bundled web code (no live server URL)
         run: |
-          node -e "const c=require('./ios/App/App/capacitor.config.json'); if (c.server && c.server.url) { console.error('server.url finns kvar i iOS-konfigurationen'); process.exit(1); }"
+          node -e "const c=require('./ios/App/App/capacitor.config.json'); if (c.server && c.server.url) { console.error('server.url finns kvar i iOS-konfigurationen'); process.exit(1); } else { console.log('OK: ingen live server URL'); }"
+
+      - name: Verify PrivacyInfo.xcprivacy exists
+        run: |
+          if [ ! -f ios/App/App/PrivacyInfo.xcprivacy ]; then
+            echo "PrivacyInfo.xcprivacy saknas"
+            exit 1
+          fi
+          echo "OK: PrivacyInfo.xcprivacy finns"
+
+      - name: Install CocoaPods
+        working-directory: ios/App
+        run: |
+          pod install --repo-update || pod install
 
       - name: Build for iPhone without signing
         working-directory: ios/App
@@ -45,4 +58,9 @@ jobs:
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -n 80
+            build | tee build.log | tail -n 100
+          if grep -q "error:" build.log; then
+            echo "Bygget misslyckades"
+            exit 1
+          fi
+          echo "Bygget lyckades (osignerat)"
