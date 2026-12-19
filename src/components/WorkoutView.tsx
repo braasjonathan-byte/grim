@@ -648,7 +648,9 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
 
   // Fetch user nickname + calibration status + body data
   useEffect(() => {
+    let cancelled = false;
     supabase.from("profiles").select("nickname, plan_start_calibrated, plan_start_date, weight_kg, gender, age").eq("user_id", userId).single().then(({ data }) => {
+      if (cancelled) return;
       if (data) {
         setUserNickname(data.nickname);
         if ((data as any).plan_start_date) {
@@ -663,6 +665,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
       }
       setProfileLoaded(true);
     });
+    return () => { cancelled = true; };
   }, [userId]);
 
   const refreshSocialInteractions = useCallback(async () => {
@@ -694,12 +697,15 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
   }, [userId]);
 
   const fetchDataRef = useRef<(() => void) | null>(null);
+  const fetchSeqRef = useRef(0);
   const fetchData = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     const [{ data: fetchedPlans }, { data: fetchedCompletions }] = await Promise.all([
       supabase.from("workout_plans").select("*").eq("user_id", userId).order("week").order("day"),
       // Alltid färskt här (träningsvyn skriver själv), men fyller den delade cachen åt Hem/Statistik.
       fetchOwnCompletions(userId, { fresh: true }),
     ]);
+    if (seq !== fetchSeqRef.current) return;
 
     // Offline / failed request: fall back to the last snapshot so the whole
     // training view still renders and can be logged into without coverage.
@@ -730,6 +736,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
     // keep the spinner and retry instead of showing the empty choice screen.
     if (fetchedPlans && fetchedPlans.length === 0) {
       const { data: sess } = await supabase.auth.getSession();
+      if (seq !== fetchSeqRef.current) return;
       if (!sess?.session) {
         setTimeout(() => fetchDataRef.current?.(), 800);
         return;
@@ -917,6 +924,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
     }
 
     if (!usingCache) await refreshSocialInteractions();
+    if (seq !== fetchSeqRef.current) return;
   }, [userId, initialWeekSet, planStartDate, profileLoaded, refreshSocialInteractions]);
 
   useEffect(() => { fetchDataRef.current = fetchData; }, [fetchData]);

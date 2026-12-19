@@ -86,7 +86,9 @@ Spårning (Tracking): **Nej** (ingen IDFA, ingen annons-SDK, ingen spårning mel
 | **Hälsa och fitness → Fitness** | Ja | Nej | Appfunktionalitet (träningspass, steg, kalorier, Apple Hälsa-import) |
 | **Användarinnehåll → Foton eller videor** | Ja | Nej | Appfunktionalitet (profilbild, inlägg, måltidsfoton, formkoll) |
 | **Användarinnehåll → Annat användarinnehåll** | Ja | Nej | Appfunktionalitet (chattmeddelanden, kommentarer, träningsanteckningar) |
-| **Identifierare → Användar-ID** | Ja | Nej | Appfunktionalitet (konto, vänner, synk, push-token) |
+| **Identifierare → Användar-ID** | Ja | Nej | Appfunktionalitet (konto, vänner, synk) |
+| **Identifierare → Enhets-ID** | Ja | Nej | Appfunktionalitet (push-token) |
+| **Kontaktuppgifter → Namn** | Ja | Nej | Appfunktionalitet (smeknamn i profil och socialt) |
 | **Diagnostik → Kraschdata** | Ja | Nej | Appfunktionalitet (Firebase Crashlytics) |
 
 Data som **INTE** samlas in: Platsdata (Location), Ekonomisk information i iOS-appen, Sökhistorik, Surfhistorik, Kontakter.

@@ -132,7 +132,7 @@ const AIChatButton = ({ userId, currentWeek = 1, onActionsExecuted }: AIChatButt
       const token = session?.access_token;
 
       // Include snapshot summaries for AI context
-      const snapshots = getSnapshotSummaries();
+      const snapshots = getSnapshotSummaries(userId);
 
       const resp = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/workout-ai`,
@@ -160,7 +160,7 @@ const AIChatButton = ({ userId, currentWeek = 1, onActionsExecuted }: AIChatButt
 
       // Check if AI requested a snapshot restore
       if (data.restore_snapshot_id) {
-        const snapshot = getSnapshotById(data.restore_snapshot_id);
+        const snapshot = getSnapshotById(data.restore_snapshot_id, userId);
         if (snapshot) {
           // Restore workout plans
           const { data: existingPlans } = await supabase

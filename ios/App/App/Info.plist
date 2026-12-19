@@ -57,13 +57,6 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
@@ -77,9 +70,15 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Grim använder Bluetooth för att ansluta till din pulsmätare under passet.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Grim läser steg, aktiva kalorier och genomförda pass från Apple Hälsa för att visa din aktivitet och låta dig importera pass.</string>
+	<string>Grim läser steg, aktiva kalorier, puls, sömn, vikt och genomförda pass från Apple Hälsa för att visa din aktivitet och låta dig importera pass.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Grim sparar bara data i Apple Hälsa om du själv slår på det.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Grim använder Face ID eller Touch ID när du själv slår på upplåsning med biometri.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

@@ -5,9 +5,9 @@
  * måltider som försvunnit. Kräver native-metoderna writeNutrition/writeHydration
  * (scripts/patch-health-nutrition-write.cjs) – äldre AAB:er hoppar tyst över.
  */
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
-import { DIALOG_TIMEOUT_MS, DIALOG_VISIBLE_TIMEOUT_MS, healthLog, withDialogTimeout, withTimeout } from "@/lib/healthSync";
+import { DIALOG_TIMEOUT_MS, DIALOG_VISIBLE_TIMEOUT_MS, getHealthPlugin, healthLog, withDialogTimeout, withTimeout } from "@/lib/healthSync";
 
 type NutPlugin = {
   writeNutrition?: (o: { meals: MealExport[] }) => Promise<{ written: number }>;
@@ -16,7 +16,7 @@ type NutPlugin = {
   requestHealthPermissions?: (o: { permissions: string[] }) => Promise<any>;
   checkHealthPermissions?: (o: { permissions: string[] }) => Promise<any>;
 };
-const Plugin = registerPlugin<NutPlugin>("HealthPlugin");
+const Plugin = getHealthPlugin() as unknown as NutPlugin;
 
 export type MealExport = { clientRecordId: string; version: number; startTime: string; endTime: string; mealType: string; name: string; kcal: number; protein?: number; fat?: number; carbs?: number; fiber?: number; sugar?: number };
 export type WaterExport = { clientRecordId: string; version: number; startTime: string; endTime: string; ml: number };

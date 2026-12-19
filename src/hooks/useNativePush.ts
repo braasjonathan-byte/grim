@@ -17,7 +17,8 @@ export function useNativePush(userId: string | null) {
   const registeredRef = useRef(false);
 
   useEffect(() => {
-    if (!userId || registeredRef.current) return;
+    registeredRef.current = false;
+    if (!userId) return;
     if (!Capacitor.isNativePlatform()) return;
     if (!NATIVE_PUSH_ENABLED) {
       void import("@/lib/crashlytics")

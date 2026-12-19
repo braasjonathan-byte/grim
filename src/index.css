@@ -210,6 +210,13 @@
     --grim-bottom-safe: var(--safe-area-inset-bottom, max(env(safe-area-inset-bottom), 24px));
   }
 
+  /* iPhone: lita på env()/Capacitor utan Androids 24 px-golv. Hemindikatorn är
+     ofta 34 px; ett för lågt golv eller dubbel utfyllnad får inte lämna UI bakom den. */
+  html.native-ios {
+    --grim-header-safe-top: env(safe-area-inset-top, 0px);
+    --grim-bottom-safe: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  }
+
   /* Android: --grim-bottom-safe skrivs som inline-stil av src/lib/androidBottomInset.ts
      (en enda källa: max(visuellt gap, systemfältets inset), aldrig summan). Tills den körs
      gäller regeln ovan (Capacitors --safe-area-inset-bottom), så UI hamnar aldrig bakom knapparna. */

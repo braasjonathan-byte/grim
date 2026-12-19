@@ -18,6 +18,8 @@ if (IS_NATIVE_CAPACITOR) {
   if (Capacitor.getPlatform() === "android") {
     document.documentElement.classList.add("native-android");
     startAndroidBottomInset();
+  } else if (Capacitor.getPlatform() === "ios") {
+    document.documentElement.classList.add("native-ios");
   }
 }
 

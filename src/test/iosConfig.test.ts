@@ -53,5 +53,35 @@ describe("App Store-krav för iOS-projektet", () => {
     const authSrc = readFileSync("src/components/AuthScreen.tsx", "utf8");
     expect(authSrc).toContain('href="/privacy"');
     expect(authSrc).toContain("trivselregler");
+    expect(authSrc).not.toContain("lift heavier than runners");
+    expect(authSrc).toContain("lyft tyngre än löpare");
+  });
+
+  it("låter Main.storyboard äga fönstret så SceneDelegate inte skapar en andra rot", () => {
+    const scene = readFileSync("ios/App/App/SceneDelegate.swift", "utf8");
+    expect(infoPlist).toContain("UISceneStoryboardFile");
+    expect(scene).not.toMatch(/window\?\.rootViewController\s*=\s*CAPBridgeViewController/);
+    expect(scene).toContain("SceneDelegateProxy.shared.scene(scene, willConnectTo:");
+  });
+
+  it("använder production-push i Release och svenska behörighetstexter utan Face ID-lucka", () => {
+    const debugEntitlements = readFileSync("ios/App/App/App.entitlements", "utf8");
+    const releaseEntitlements = readFileSync("ios/App/App/App.Release.entitlements", "utf8");
+    expect(debugEntitlements).toContain("<string>development</string>");
+    expect(releaseEntitlements).toContain("<string>production</string>");
+    expect(pbxproj).toContain("CODE_SIGN_ENTITLEMENTS = App/App.Release.entitlements");
+    expect(infoPlist).toContain("NSFaceIDUsageDescription");
+    expect(infoPlist).toContain("remote-notification");
+    expect(infoPlist).toContain("puls, sömn, vikt");
+    expect(privacyManifest).toContain("NSPrivacyCollectedDataTypeOtherUserContent");
+    expect(privacyManifest).toContain("NSPrivacyCollectedDataTypeDeviceID");
+  });
+
+  it("har kontoradering som går att hitta i inställningarna (Guideline 5.1.1(v))", () => {
+    const settings = readFileSync("src/components/SettingsPanel.tsx", "utf8");
+    const profile = readFileSync("src/components/ProfileSection.tsx", "utf8");
+    expect(settings).toContain("Radera konto");
+    expect(settings).toContain('navigate("/delete-account")');
+    expect(profile).toContain('navigate("/delete-account")');
   });
 });

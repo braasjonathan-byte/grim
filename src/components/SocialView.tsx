@@ -758,7 +758,7 @@ const SocialView = ({ userId, isAdmin, isHonorary = false, friendActivities, unr
   return (
     <div
       className={isChatTab ? "box-border flex min-h-0 flex-col gap-4 overflow-hidden overscroll-none pb-0 touch-none" : "pb-2 space-y-4"}
-      style={isChatTab ? { height: "calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 10.5rem)" } : undefined}
+      style={isChatTab ? { height: "calc(100dvh - var(--grim-header-safe-top, env(safe-area-inset-top, 0px)) - var(--grim-bottom-safe, env(safe-area-inset-bottom, 0px)) - 10.5rem)" } : undefined}
     >
       <h2 className="sr-only">Social – vänner, meddelanden, eventgrupper och flöde</h2>
       {/* Sub-tab navigation */}

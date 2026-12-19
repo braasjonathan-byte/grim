@@ -534,7 +534,7 @@ const SettingsPanel = ({ userId, isAdmin, isHonorary = false, category = "all", 
           <AlertDialogHeader>
             <AlertDialogTitle>Radera konto?</AlertDialogTitle>
             <AlertDialogDescription>
-              Detta tar bort hela ditt konto och all data (pass, vänner, meddelanden, prenumeration). Åtgärden kan inte ångras.
+              Kontot låses direkt och du loggas ut. Data raderas permanent efter 90 dagar. Under den tiden kan supporten återställa kontot om du ångrar dig.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -554,7 +554,7 @@ const SettingsPanel = ({ userId, isAdmin, isHonorary = false, category = "all", 
           <AlertDialogHeader>
             <AlertDialogTitle>Är du helt säker?</AlertDialogTitle>
             <AlertDialogDescription>
-              Sista chansen att avbryta. Vill du verkligen radera kontot permanent?
+              Sista chansen att avbryta. Vill du schemalägga radering av kontot?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

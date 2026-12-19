@@ -43,6 +43,7 @@ import { logCrashlyticsMessage, recordError, setCrashlyticsUserId } from "@/lib/
 import { refreshAccessLevel } from "@/hooks/useAccessLevel";
 import { NAV_BOTTOM } from "@/lib/navViewportAnchor";
 import { canOfferPurchases } from "@/lib/purchases";
+import { readSeenFriendActivities, writeSeenFriendActivities } from "@/lib/friendActivities";
 
 
 
@@ -778,6 +779,10 @@ const Index = () => {
   useEffect(() => {
     if (!user) return;
 
+    let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
     const fetchFriendIds = async () => {
       const { data: friendships } = await supabase.
       from("friendships").
@@ -785,7 +790,7 @@ const Index = () => {
       eq("status", "accepted").
       or(`user_id.eq.${user.id},friend_id.eq.${user.id}`);
 
-      if (!friendships || friendships.length === 0) return;
+      if (cancelled || !friendships || friendships.length === 0) return;
 
       const friendIds = friendships.map((f) =>
       f.user_id === user.id ? f.friend_id : f.user_id
@@ -802,12 +807,16 @@ const Index = () => {
       order("updated_at", { ascending: false }).
       limit(20);
 
+      if (cancelled) return;
+
       if (recentCompletions && recentCompletions.length > 0) {
         const userIds = [...new Set(recentCompletions.map((c) => c.user_id))];
         const { data: profiles } = await supabase.
         from("profiles").
         select("user_id, nickname").
         in("user_id", userIds);
+
+        if (cancelled) return;
 
         const nameMap = new Map((profiles || []).map((p) => [p.user_id, p.nickname]));
 
@@ -819,8 +828,7 @@ const Index = () => {
         }));
 
         // Filter out activities already seen (stored in localStorage)
-        const seenRaw = localStorage.getItem("seenFriendActivities");
-        const seenMap: Record<string, string> = seenRaw ? JSON.parse(seenRaw) : {};
+        const seenMap = readSeenFriendActivities();
         const unseen = activities.filter((a) => {
           const lastSeen = seenMap[a.nickname];
           return !lastSeen || new Date(a.timestamp) > new Date(lastSeen);
@@ -835,13 +843,15 @@ const Index = () => {
               seenMap[a.nickname] = a.timestamp;
             }
           }
-          localStorage.setItem("seenFriendActivities", JSON.stringify(seenMap));
+          writeSeenFriendActivities(seenMap);
         }
       }
 
+      if (cancelled) return;
+
       // Real-time subscription for new completions
-      const channel = supabase.
-      channel("friend-completions").
+      channel = supabase.
+      channel(`friend-completions-${user.id}`).
       on(
         "postgres_changes",
         {
@@ -850,6 +860,7 @@ const Index = () => {
           table: "workout_completions"
         },
         async (payload) => {
+          if (cancelled) return;
           const newComp = payload.new as any;
           if (!friendIds.includes(newComp.user_id) || !newComp.done) return;
 
@@ -858,6 +869,8 @@ const Index = () => {
           select("nickname").
           eq("user_id", newComp.user_id).
           maybeSingle();
+
+          if (cancelled) return;
 
           const activity: FriendActivity = {
             nickname: profile?.nickname || "Okänd",
@@ -868,15 +881,20 @@ const Index = () => {
 
           setFriendActivities((prev) => [activity, ...prev.slice(0, 19)]);
           setNotification(activity);
-          setTimeout(() => setNotification(null), 4000);
+          noticeTimer = setTimeout(() => {
+            if (!cancelled) setNotification(null);
+          }, 4000);
         }
       ).
       subscribe();
-
-      return () => {supabase.removeChannel(channel);};
     };
 
-    fetchFriendIds();
+    void fetchFriendIds();
+    return () => {
+      cancelled = true;
+      if (noticeTimer) clearTimeout(noticeTimer);
+      if (channel) supabase.removeChannel(channel);
+    };
   }, [user]);
 
   const handleLogout = async () => {
@@ -1101,10 +1119,9 @@ const Index = () => {
               onClearActivitiesForFriend={(nickname) => {
                 setFriendActivities((prev) => {
                   const remaining = prev.filter((a) => a.nickname !== nickname);
-                  const seenRaw = localStorage.getItem("seenFriendActivities");
-                  const seenMap: Record<string, string> = seenRaw ? JSON.parse(seenRaw) : {};
+                  const seenMap = readSeenFriendActivities();
                   seenMap[nickname] = new Date().toISOString();
-                  localStorage.setItem("seenFriendActivities", JSON.stringify(seenMap));
+                  writeSeenFriendActivities(seenMap);
                   return remaining;
                 });
               }}

@@ -21,6 +21,15 @@ describe("bottennavigeringens säkra yta", () => {
     expect(index).toMatch(/const bottomSafeInset = "var\(--grim-bottom-safe,/);
     expect(index).toMatch(/paddingBottom: "var\(--grim-bottom-safe, env\(safe-area-inset-bottom, 0px\)\)"/);
   });
+
+  it("iPhone använder env utan Androids 24 px-golv och markerar native-ios", () => {
+    expect(css).toMatch(/html\.native-ios \{[^}]*--grim-bottom-safe: var\(--safe-area-inset-bottom, env\(safe-area-inset-bottom, 0px\)\)/);
+    expect(css).toMatch(/html\.native-ios \{[^}]*--grim-header-safe-top: env\(safe-area-inset-top, 0px\)/);
+    const main = readFileSync("src/main.tsx", "utf8");
+    expect(main).toMatch(/native-ios/);
+    const social = readFileSync("src/components/SocialView.tsx", "utf8");
+    expect(social).toContain("var(--grim-bottom-safe, env(safe-area-inset-bottom, 0px))");
+  });
 });
 
 describe("bottennavigeringens förankring mot visuell viewport", () => {
