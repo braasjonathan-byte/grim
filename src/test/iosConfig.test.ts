@@ -53,6 +53,8 @@ describe("App Store-krav för iOS-projektet", () => {
     const authSrc = readFileSync("src/components/AuthScreen.tsx", "utf8");
     expect(authSrc).toContain('href="/privacy"');
     expect(authSrc).toContain("trivselregler");
+    expect(authSrc).not.toContain("lift heavier than runners");
+    expect(authSrc).toContain("lyft tyngre än löpare");
   });
 
   it("låter Main.storyboard äga fönstret så SceneDelegate inte skapar en andra rot", () => {

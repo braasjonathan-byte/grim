@@ -210,7 +210,7 @@ const AuthScreen = ({ onAuth }: AuthScreenProps) => {
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <div className="w-full max-w-sm space-y-8 animate-fade-in">
           <div className="text-center space-y-2">
-          <img src={grimIcon} alt="Grim app logo" className="w-20 h-20 mx-auto" width={80} height={80} />
+          <img src={grimIcon} alt="Grim träningsapp logotyp" className="w-20 h-20 mx-auto" width={80} height={80} />
             <h1 className="text-3xl font-black tracking-tight">
               Grim<span className="text-primary">.</span> – Återställ lösenord
             </h1>
@@ -291,7 +291,7 @@ const AuthScreen = ({ onAuth }: AuthScreenProps) => {
             {isLogin ? "Logga in på Grim" : "Skapa konto på Grim"}
           </h1>
           <p className="text-xs text-muted-foreground italic">
-            lift heavier than runners, run faster than lifters
+            lyft tyngre än löpare, spring snabbare än lyftare
           </p>
           <p className="text-sm text-muted-foreground mt-1">
             {isLogin ? "Logga in" : "Skapa konto"}

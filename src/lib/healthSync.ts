@@ -271,6 +271,11 @@ export function healthWorkoutSeries(w: RawHealthWorkout): WorkoutSeries | null {
 
 const Health = registerPlugin<HealthPluginLike>("HealthPlugin");
 
+/** Samma HealthPlugin-proxy som healthSync. Andra moduler får inte registrera pluginet igen. */
+export function getHealthPlugin(): HealthPluginLike {
+  return Health;
+}
+
 /** Varje automatiskt anrop mot hälsoappen får ta max så här lång tid. */
 export const STEP_TIMEOUT_MS = 20000;
 
