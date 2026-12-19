@@ -19,6 +19,10 @@ i Xcode på en Mac.
   in i appen finns bara på Android.
 - Bara iPhone (ingen iPad), stående läge, iOS 15.5 eller senare.
 
+## Privacy manifest
+
+`ios/App/App/PrivacyInfo.xcprivacy` är tillagd för App Store-krav (Health & Fitness, e-post, foton, kraschdata; required-reason APIs för UserDefaults och FileTimestamp). Kontrollera att den inkluderas i Xcode-target vid bygge.
+
 ## Det här måste göras med Apple-kontot
 
 1. Apple Developer Program (99 USD/år) och app-id `se.grim.app` med
@@ -26,18 +30,18 @@ i Xcode på en Mac.
 2. Firebase: lägg till en iOS-app med paket-id `se.grim.app`, ladda ner
    `GoogleService-Info.plist` och dra in den i Xcode under `App/App`
    (bocka i målet App). Utan filen startar inte kraschrapportering och notiser,
-   och Firebase-delarna kan krascha appen vid start.
+   och Firebase-delarna kan krascha appen vid start. Lägg inte filen i git.
 3. Firebase › Project settings › Cloud Messaging: ladda upp en APNs-nyckel
    (.p8) från Apple-kontot.
 4. Xcode: välj team under Signing & Capabilities, kontrollera att HealthKit och
-   Push Notifications står med, sätt version/byggnummer.
+   Push Notifications står med, sätt version/byggnummer. Byt `aps-environment` till `production` i App.entitlements för riktiga släpp.
 5. `npm run ios:prepare`, sedan Product › Archive och ladda upp till
    App Store Connect / TestFlight.
 
 ## App Store Connect
 
 - Texter: `store/app-store-listing.md`.
-- Skärmbilder: 6,9" (1320 × 2868) och 6,5" (1284 × 2778).
+- Skärmbilder: 6,9" (1320 × 2868) och 6,5" (1284 × 2778). Verifiera aktuella krav i App Store Connect.
 - Integritetsdeklaration: kontaktuppgifter (e-post), hälsa och kondition,
   användarinnehåll (bilder, meddelanden), identifierare, diagnostik (krascher).
   Ingen spårning, ingen reklam.
