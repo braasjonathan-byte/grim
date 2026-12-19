@@ -4,6 +4,8 @@
 - [x] iPhone-projekt tillagt (bara iPhone, stående, iOS 15.5+) med behörighetstexter, ikon, startbild, HealthKit- och notisbehörighet.
 - [x] iPhone kör inbyggd webbkod; Stripe-köp, pris och betalningslänk dolda i iPhone-appen; hälsotexter säger Apple Hälsa.
 - [x] Notiser förberedda via samma FCM-utskick; butikstexter i store/app-store-listing.md och steg i docs/ios-release.md.
+- [x] PrivacyInfo.xcprivacy tillagd och inkluderad i Xcode-projektet (Health & Fitness, e-post, foton, kraschdata + required-reason APIs).
+- [x] iOS CI-flödet förbättrat: pod install, privacy-kontroll, bättre loggning (Capacitor iOS Build check).
 - [ ] Första kompileringen: kör GitHub-flödet "Capacitor iOS Build check" (kräver macOS, inte tillgängligt här).
 - [ ] Apple Developer-konto, signering, GoogleService-Info.plist och APNs-nyckel i Firebase; kräver ägarens konton.
 - [ ] Test på riktig iPhone och skärmbilder till App Store.
@@ -199,14 +201,3 @@
 - [x] M9 "Söker…" visas i stället för "Inga träffar" medan sökningen pågår
 - [x] M10 gamla märkesprodukter rensas direkt vid ny sökning
 - [x] M13 målet räknas automatiskt om när vikt/profil ändras i Mål (verifierat i koden)
-- [x] M15 viktprognos kräver minst 5 vägningar över 7 dagar, annars förklaring
-- [x] L6 svensk sortering (Å/Ä/Ö sist) i livsmedelslistan
-- [x] L12 egna måltider får 15 % av dagsmålet i stället för 0 kcal
-- [x] L13 viktgrafens högeraxel döljs utan vägningar; "kg på N dagar" visar faktiskt spann
-- [x] L15 varning vid stängning av Mål med osparade ändringar
-- [x] L18 Förbränt ⓘ har tryckbar förklaring (fanns redan)
-- [x] L19 sportdryck/gel/sportbar räknas inte in i matkvaliteten
-- [x] L20 topplistan visar bara "Du syns inte" när du faktiskt är dold
-- [x] Mål: protein/fett/kolhydrater som reglage som bara sparar när de summerar till kalorierna, med knapp som återställer till ursprungliga värden (verifierad i appen)
-- [ ] Kvar: H2 omtest långa namn, H6 nybörjarintro, H7 restaurangsökning, H8 datum löppass (behöver återskapas), M5 tomma grafer, M11 sökordning/portioner, M12 mikrovärden, M14 målhistorik, M16 bakåtknapp/omladdning, M18 fiber vid byte, L3 gränser, L10 enheter, L11 Esc/tillgänglighet, L14 vatten över 8 glas
-- [x] Vikt sparas alltid som vägning: profil, mål och kost loggar till body_weight_logs via src/lib/bodyWeight.ts och graferna laddar om direkt (grim:weight-changed)
