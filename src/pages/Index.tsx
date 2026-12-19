@@ -96,7 +96,7 @@ const GrimInfoDialog = () => {
   const [unseen, setUnseen] = useState(() => !localStorage.getItem(GRIM_INFO_KEY));
   const handleClose = () => { localStorage.setItem(GRIM_INFO_KEY, "1"); setUnseen(false); };
   const appSettings = useAppSettings();
-  const open = useDialogTurn("grim-info", unseen && !isPreviewEnvironment() && !!appSettings.supporter_promo);
+  const open = useDialogTurn("grim-info", unseen && !isPreviewEnvironment() && !!appSettings.supporter_promo && canOfferPurchases());
   if (!open) return null;
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); }}>

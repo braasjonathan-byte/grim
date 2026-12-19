@@ -10,6 +10,16 @@ const Privacy = () => {
       </Helmet>
 
       <main className="max-w-3xl mx-auto px-5 py-8 space-y-6">
+        <button
+          type="button"
+          onClick={() => {
+            if (window.history.length > 1) window.history.back();
+            else window.location.href = "/";
+          }}
+          className="text-xs text-muted-foreground hover:text-foreground underline"
+        >
+          ← Tillbaka
+        </button>
         <header className="space-y-2">
           <h1 className="text-3xl font-bold">Integritetspolicy</h1>
           <p className="text-sm text-muted-foreground">Senast uppdaterad: 1 december 2026</p>
@@ -143,6 +153,16 @@ const Privacy = () => {
           <h2 className="text-xl font-bold">8. Barn</h2>
           <p className="text-sm leading-relaxed">
             Appen är inte avsedd för barn under 13 år. Vi samlar inte medvetet in uppgifter från barn.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="text-xl font-bold">8b. Trivselregler och användarinnehåll</h2>
+          <p className="text-sm leading-relaxed">
+            I Grims sociala flöde, kommentarer och chatt gäller nolltolerans mot trakasserier,
+            hat, hot, spam och olämpligt eller olagligt innehåll. Du kan när som helst rapportera
+            inlägg eller användare samt blockera andra användare direkt i appen. Rapporterat
+            innehåll granskas och tas bort, och konton som bryter mot reglerna kan stängas av.
           </p>
         </section>
 

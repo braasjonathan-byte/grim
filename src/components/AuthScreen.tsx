@@ -430,6 +430,22 @@ const AuthScreen = ({ onAuth }: AuthScreenProps) => {
 
           {isLogin ? "Har du inget konto? Skapa ett" : "Har du redan konto? Logga in"}
         </button>
+
+        <p className="text-center text-[11px] text-muted-foreground leading-relaxed">
+          {isLogin ? (
+            <a href="/privacy" className="underline hover:text-foreground">
+              Integritetspolicy &amp; trivselregler
+            </a>
+          ) : (
+            <>
+              Genom att skapa konto godkänner du vår{" "}
+              <a href="/privacy" className="underline hover:text-foreground">
+                integritetspolicy och våra trivselregler
+              </a>{" "}
+              (nolltolerans mot kränkningar och olämpligt innehåll).
+            </>
+          )}
+        </p>
       </div>
     </div>);
 

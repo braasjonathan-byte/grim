@@ -75,56 +75,61 @@ const ThemePicker = ({ userId, isHonorary, currentTheme, onThemeChange }: ThemeP
               </div>
             </div>
 
-            {/* Supporter Pro-teman (nya) */}
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5 font-semibold flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-warning" /> Supporter Pro – nytt
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {THEMES.filter((t) => t.pro).map((theme) => (
-                  <ThemeCard
-                    key={theme.id}
-                    theme={theme}
-                    isActive={currentTheme === theme.id}
-                    locked={!isHonorary}
-                    onSelect={handleSelect}
-                  />
-                ))}
-              </div>
-            </div>
+            {/* I iPhone-appen visas inte låsta Supporter-teman för användare utan medlemskap (Guideline 3.1.1). */}
+            {(isHonorary || canOfferPurchases()) && (
+              <>
+                {/* Supporter Pro-teman (nya) */}
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5 font-semibold flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-warning" /> Supporter Pro – nytt
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {THEMES.filter((t) => t.pro).map((theme) => (
+                      <ThemeCard
+                        key={theme.id}
+                        theme={theme}
+                        isActive={currentTheme === theme.id}
+                        locked={!isHonorary}
+                        onSelect={handleSelect}
+                      />
+                    ))}
+                  </div>
+                </div>
 
-            {!isHonorary && canOfferPurchases() && (
-              <button
-                type="button"
-                onClick={openSupporter}
-                className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold border border-warning/60 text-warning hover:bg-warning/10"
-              >
-                <Crown className="w-3.5 h-3.5" /> Lås upp alla premiumteman – Bli Supporter
-              </button>
+                {!isHonorary && canOfferPurchases() && (
+                  <button
+                    type="button"
+                    onClick={openSupporter}
+                    className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold border border-warning/60 text-warning hover:bg-warning/10"
+                  >
+                    <Crown className="w-3.5 h-3.5" /> Lås upp alla premiumteman – Bli Supporter
+                  </button>
+                )}
+
+                {/* Premium themes */}
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5 font-semibold flex items-center gap-1">
+                    <Crown className="w-3 h-3 text-warning" /> Premium (Supporter &amp; heder)
+                  </p>
+                  {!isHonorary && (
+                    <p className="text-xs text-muted-foreground mb-2">
+                      🔒 Kräver Supporter eller hedersmedlemskap
+                    </p>
+                  )}
+                  <div className="grid grid-cols-3 gap-2">
+                    {THEMES.filter((t) => t.premium && !t.pro).map((theme) => (
+                      <ThemeCard
+                        key={theme.id}
+                        theme={theme}
+                        isActive={currentTheme === theme.id}
+                        locked={!isHonorary}
+                        onSelect={handleSelect}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
             )}
-
-            {/* Premium themes */}
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5 font-semibold flex items-center gap-1">
-                <Crown className="w-3 h-3 text-warning" /> Premium (Supporter &amp; heder)
-              </p>
-              {!isHonorary && (
-                <p className="text-xs text-muted-foreground mb-2">
-                  🔒 Kräver Supporter eller hedersmedlemskap
-                </p>
-              )}
-              <div className="grid grid-cols-3 gap-2">
-                {THEMES.filter((t) => t.premium && !t.pro).map((theme) => (
-                  <ThemeCard
-                    key={theme.id}
-                    theme={theme}
-                    isActive={currentTheme === theme.id}
-                    locked={!isHonorary}
-                    onSelect={handleSelect}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
         </CollapsibleContent>
       </Collapsible>

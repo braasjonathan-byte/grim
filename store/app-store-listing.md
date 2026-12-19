@@ -74,3 +74,37 @@ Sekundär: Sport
 ## Att undvika i App Store-texter
 
 Nämn inte Android, Google Play, Health Connect, priser eller Supporter-köp.
+
+## Integritetsdeklaration (App Store Privacy Nutrition Label)
+
+Spårning (Tracking): **Nej** (ingen IDFA, ingen annons-SDK, ingen spårning mellan appar).
+
+| Datakategori i App Store Connect | Kopplad till användaren | Spårning | Syfte |
+| --- | --- | --- | --- |
+| **Kontaktuppgifter → E-postadress** | Ja | Nej | Appfunktionalitet (återställning av lösenord) |
+| **Hälsa och fitness → Hälsa** | Ja | Nej | Appfunktionalitet (puls, vilopuls, sömn, vikt – valfritt) |
+| **Hälsa och fitness → Fitness** | Ja | Nej | Appfunktionalitet (träningspass, steg, kalorier, Apple Hälsa-import) |
+| **Användarinnehåll → Foton eller videor** | Ja | Nej | Appfunktionalitet (profilbild, inlägg, måltidsfoton, formkoll) |
+| **Användarinnehåll → Annat användarinnehåll** | Ja | Nej | Appfunktionalitet (chattmeddelanden, kommentarer, träningsanteckningar) |
+| **Identifierare → Användar-ID** | Ja | Nej | Appfunktionalitet (konto, vänner, synk, push-token) |
+| **Diagnostik → Kraschdata** | Ja | Nej | Appfunktionalitet (Firebase Crashlytics) |
+
+Data som **INTE** samlas in: Platsdata (Location), Ekonomisk information i iOS-appen, Sökhistorik, Surfhistorik, Kontakter.
+
+## App Review Notes (kopiera in i App Store Connect)
+
+```text
+Demo account (sign in with Nickname + Password):
+- Nickname: <fyll i testkonto-smeknamn>
+- Password: <fyll i testkonto-lösenord>
+
+Notes for App Review:
+1. Language: The app UI is in Swedish.
+2. Authentication: Sign-in uses only Grim's own nickname + password (no third-party OAuth providers such as Google or Facebook).
+3. Account Deletion (Guideline 5.1.1(v)): Available in-app under Verktyg (Tools tab, bottom right) -> Inställningar (Settings) -> Konto (Account) -> Radera konto (Delete account).
+4. Apple Health (HealthKit): Optional and read-only on iOS (steps, active calories, completed workouts). The app works fully without granting Health access.
+5. Bluetooth: Optional — only used if the user connects a BLE heart rate strap during a workout.
+6. Camera, Microphone & Photos: Optional — used for barcode scanning, meal photo/voice logging, form-check video, and profile/post images.
+7. Social / UGC Moderation (Guideline 1.2): Users can report posts and users and block other users directly in the Social tab and on user profiles. Blocked users' content is immediately hidden, and reports go to an admin moderation queue.
+8. Payments (Guideline 3.1.1): No purchases, pricing, or external payment links are shown in the iOS app. Existing members from other platforms retain access to their account features.
+```
