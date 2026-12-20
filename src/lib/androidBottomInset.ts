@@ -6,7 +6,7 @@
  * layout-viewporten. Förr lades båda på (nav-padding X + förankringslyft X) => remsa på
  * ca ett systemfält. Hårdkodad 0 gav tvärtom UI bakom knapparna (WebView:n är kant-till-kant).
  *
- * Här räknas avståndet ut EN gång: max(det visuella gapet, X) — aldrig summan.
+ * Här räknas avståndet ut EN gång: max(det visuella gapet, X, env) — aldrig summan.
  * X blir 0 bara när vi har tydligt bevis för att WebView:n redan ligger ovanför
  * systemfältet (env() = 0 OCH WebView:n är kortare än skärmen med minst topp + fält).
  * Vid osäkerhet används X, så att UI aldrig hamnar bakom systemknapparna.
@@ -15,6 +15,8 @@
 export interface BottomInsetSignals {
   /** Capacitors injicerade --safe-area-inset-bottom (px), 0 om saknas. */
   injectedBottom: number;
+  /** Skiljer ett uttryckligt 0 från äldre skal som inte injicerar något värde. */
+  injectedBottomPresent?: boolean;
   /** Capacitors injicerade --safe-area-inset-top (px). */
   injectedTop: number;
   /** WebView:ns egen env(safe-area-inset-bottom) (px); bara > 0 om fältet överlappar WebView:n. */
@@ -29,6 +31,7 @@ export interface BottomInsetSignals {
 
 const MAX_VISUAL_GAP_PX = 140;
 const MIN_VISUAL_GAP_PX = 4;
+const LEGACY_BOTTOM_CLEARANCE_PX = 48;
 
 export function webViewAlreadyInset(s: BottomInsetSignals): boolean {
   if (s.injectedBottom <= 0) return false;
@@ -37,7 +40,11 @@ export function webViewAlreadyInset(s: BottomInsetSignals): boolean {
 }
 
 export function resolveBottomClearance(s: BottomInsetSignals): number {
-  const inset = webViewAlreadyInset(s) ? 0 : Math.max(0, s.injectedBottom);
+  const hasInjectedBottom = s.injectedBottomPresent ?? s.injectedBottom > 0;
+  // Äldre skal kan sakna både injection och env trots överlappande systemknappar.
+  // Behåll däremot ett uttryckligt 0 och bevisligen inskjutna WebViews.
+  const fallback = !hasInjectedBottom && s.envBottom <= 0 ? LEGACY_BOTTOM_CLEARANCE_PX : 0;
+  const inset = webViewAlreadyInset(s) ? 0 : Math.max(0, s.injectedBottom, s.envBottom, fallback);
   const gapValid =
     !s.textInputFocused &&
     Number.isFinite(s.visualGap) &&
@@ -77,8 +84,10 @@ export function startAndroidBottomInset(): void {
     attachProbe();
     const vv = window.visualViewport;
     const layoutHeight = root.clientHeight || window.innerHeight;
+    const injectedBottom = root.style.getPropertyValue("--safe-area-inset-bottom");
     const signals: BottomInsetSignals = {
-      injectedBottom: px(root.style.getPropertyValue("--safe-area-inset-bottom")),
+      injectedBottom: px(injectedBottom),
+      injectedBottomPresent: Number.isFinite(parseFloat(injectedBottom)),
       injectedTop: px(root.style.getPropertyValue("--safe-area-inset-top")),
       envBottom: probe.isConnected ? px(getComputedStyle(probe).paddingBottom) : 0,
       visualGap: vv ? layoutHeight - (vv.height + vv.offsetTop) : 0,

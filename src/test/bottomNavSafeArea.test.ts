@@ -42,6 +42,7 @@ describe("bottennavigeringens förankring mot visuell viewport", () => {
 describe("Android: bottenavståndet räknas en gång", () => {
   const base: BottomInsetSignals = {
     injectedBottom: 48,
+    injectedBottomPresent: true,
     injectedTop: 32,
     envBottom: 48,
     visualGap: 0,
@@ -77,5 +78,18 @@ describe("Android: bottenavståndet räknas en gång", () => {
 
   it("gestnavigering (litet fält) följer samma regel", () => {
     expect(resolveBottomClearance({ ...base, injectedBottom: 24, envBottom: 24, visualGap: 24 })).toBe(24);
+  });
+
+  it("äldre skal utan injection använder env som avstånd, inte bara som överlappningssignal", () => {
+    expect(resolveBottomClearance({ ...base, injectedBottom: 0, injectedBottomPresent: false, envBottom: 48 })).toBe(48);
+    expect(resolveBottomClearance({ ...base, injectedBottom: 0, injectedBottomPresent: false, envBottom: 24 })).toBe(24);
+  });
+
+  it("saknade insets får 48 px reserv utan att lägga ihop det visuella gapet", () => {
+    const legacy = { ...base, injectedBottom: 0, injectedBottomPresent: false, envBottom: 0 };
+    expect(resolveBottomClearance(legacy)).toBe(48);
+    expect(resolveBottomClearance({ ...legacy, visualGap: 48 })).toBe(48);
+    expect(resolveBottomClearance({ ...legacy, visualGap: 60 })).toBe(60);
+    expect(resolveBottomClearance({ ...legacy, visualGap: 300, textInputFocused: true })).toBe(48);
   });
 });
