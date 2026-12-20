@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
-import { estimateCalories } from "@/lib/workoutCalories";
+import { estimateCalories, measuredWorkoutKcal } from "@/lib/workoutCalories";
 import { getPlanDayDateValue, toUtcDateKey } from "@/lib/workoutDayUtils";
 import { isCompletedWorkout } from "@/lib/completionCounting";
 
@@ -14,6 +14,9 @@ export function estimateCompletionKcal(
   gender: string | null,
   age: number | null,
 ): number {
+  // Uppmätt siffra (loggad eller från hälsoappen) gäller före alla uppskattningar.
+  const measured = measuredWorkoutKcal((c?.logged_weights ?? null) as any);
+  if (measured) return measured;
   let kcal = estimateCalories(det, (c?.logged_weights ?? null) as any, c?.logged_pulse ?? null, weight, gender, age);
   const km = Number(c?.logged_distance_km) || 0;
   if (kcal <= 0 && km > 0) {

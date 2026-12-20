@@ -24,6 +24,8 @@ export function readAdaptiveEnabled(): boolean { try { return localStorage.getIt
 export function writeAdaptiveEnabled(v: boolean) { try { localStorage.setItem(ADAPTIVE_ENABLED_KEY, v ? "1" : "0"); } catch { /* ignore */ } }
 export const ADAPTIVE_CHANGED_EVENT = "grim:adaptive-changed";
 export const NUTRITION_GOALS_SAVED_EVENT = "grim:nutrition-goals-saved";
+/** Säger till Kost och andra lyssnare att sparade kostmål har ändrats. */
+export const notifyGoalsSaved = () => { try { window.dispatchEvent(new CustomEvent(NUTRITION_GOALS_SAVED_EVENT)); } catch { /* ignore */ } };
 /** Samma växel i Kost → Mer och Inställningar → Kost: lokalt + i molnet om mål finns. */
 export function setAdaptiveEnabledEverywhere(userId: string, v: boolean, hasGoals: boolean) {
   writeAdaptiveEnabled(v);
@@ -88,11 +90,14 @@ export default function AdaptiveTdeeCard({ userId, currentKcal, hasGoals, onAppl
     localStorage.setItem(ADAPTIVE_APPLIED_KEY, JSON.stringify(a));
     setApplied(a);
     onApplied();
+    notifyGoalsSaved();
     showUndoToast(`Nytt kcal-mål: ${suggested} kcal`, async () => {
-      await supabase.from("nutrition_goals").update({ daily_kcal: from, fat_g: goal.fat_g, carbs_g: Math.max(0, Math.round((from - protein_g * 4 - goal.fat_g * 9) / 4)) }).eq("user_id", userId);
+      const { error: undoErr } = await supabase.from("nutrition_goals").update({ daily_kcal: from, fat_g: goal.fat_g, carbs_g: Math.max(0, Math.round((from - protein_g * 4 - goal.fat_g * 9) / 4)) }).eq("user_id", userId);
+      if (undoErr) { toast({ title: "Kunde inte ångra målet", description: friendlyError(undoErr), variant: "destructive" }); return; }
       localStorage.removeItem(ADAPTIVE_APPLIED_KEY);
       setApplied(null);
       onApplied();
+      notifyGoalsSaved();
     });
   }
 

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { notifyProfileUpdated } from "@/lib/profileBasics";
 import { supabase } from "@/integrations/supabase/client";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, ComposedChart, Line, CartesianGrid } from "recharts";
 import { BarChart3, TrendingUp, Scale, ListOrdered, LineChart, List } from "lucide-react";
@@ -26,10 +27,27 @@ const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.get
 const mondayOf = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const fmt = (n: number) => Math.round(n).toLocaleString("sv-SE");
 
-export default function NutritionInsights({ userId, dateKey, targets, refreshKey }: { userId: string; dateKey: string; targets: Targets; refreshKey?: number }) {
+export default function NutritionInsights({ userId, dateKey, targets, refreshKey, active = true, weightIntent = 0 }: { userId: string; dateKey: string; targets: Targets; refreshKey?: number; /** Kost-fliken visas just nu. */ active?: boolean; /** Ökas av Kost när "Logga vikt" ska öppna viktfältet. */ weightIntent?: number }) {
   const { toast } = useToast();
   const [tab, setTabState] = useState<Tab>(() => { try { return (sessionStorage.getItem("grim_nutrition_insights_tab") as Tab) || "week"; } catch { return "week"; } });
   const setTab = (t: Tab) => { setTabState(t); try { sessionStorage.setItem("grim_nutrition_insights_tab", t); } catch { /* ignore */ } };
+  // Kost hålls monterad: en genväg (Hem → Logga vikt) måste kunna byta flik även efter första visningen.
+  useEffect(() => {
+    if (!active) return;
+    try { if (sessionStorage.getItem("grim_nutrition_insights_tab") === "weight") setTabState("weight"); } catch { /* ignore */ }
+  }, [active]);
+  const handledWeightIntent = useRef(0);
+  useEffect(() => {
+    if (!active || !weightIntent || handledWeightIntent.current === weightIntent) return;
+    if (tab !== "weight") { setTab("weight"); return; }
+    // Viktfältet finns i sidan först när fliken Vikt har ritats.
+    const entry = document.getElementById("nutrition-weight-entry");
+    if (!entry) return;
+    handledWeightIntent.current = weightIntent;
+    entry.scrollIntoView?.({ block: "center" });
+    document.getElementById("nutrition-weight-input")?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, weightIntent, tab]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [weights, setWeights] = useState<{ log_date: string; weight_kg: number }[]>([]);
   const [weightInput, setWeightInput] = useState("");
@@ -127,7 +145,10 @@ export default function NutritionInsights({ userId, dateKey, targets, refreshKey
     const { error } = await supabase.from("body_weight_logs").upsert({ user_id: userId, log_date: dateKey, weight_kg: parseDecimal(weightInput) }, { onConflict: "user_id,log_date" });
     setSaving(false);
     if (error) { toast({ title: "Kunde inte spara vikten", description: friendlyError(error), variant: "destructive" }); return; }
-    if (dateKey === toLocalDateKey(new Date())) await supabase.from("profiles").update({ weight_kg: parseDecimal(weightInput) } as any).eq("user_id", userId);
+    if (dateKey === toLocalDateKey(new Date())) {
+      const { error: pErr } = await supabase.from("profiles").update({ weight_kg: parseDecimal(weightInput) } as any).eq("user_id", userId);
+      if (!pErr) notifyProfileUpdated();
+    }
     window.dispatchEvent(new Event(WEIGHT_CHANGED_EVENT));
     setWeightInput(""); loadWeights();
     toast({ title: "Vikt sparad" });

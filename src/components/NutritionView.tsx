@@ -10,7 +10,10 @@ import { firstClick, exclusive } from "@/lib/clickGuard";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { insertMealLogs, deleteMealLogs, withPendingMealLogs, updateMealLog, renamePendingMealType, isNetworkError } from "@/lib/offlineNutrition";
-import { NUTRITION_FLUSHED_EVENT } from "@/hooks/useOfflineSync";
+import { NUTRITION_FLUSHED_EVENT, OFFLINE_FLUSHED_EVENT } from "@/hooks/useOfflineSync";
+import { WORKOUTS_CHANGED_EVENT } from "@/lib/workoutHistory";
+import { PROFILE_UPDATED_EVENT } from "@/lib/profileBasics";
+import { WEIGHT_CHANGED_EVENT } from "@/lib/bodyWeight";
 import { ChevronLeft, ChevronRight, Plus, Target, Trash2, Pencil, GripVertical, ChefHat, Bookmark, MoreHorizontal, CopyPlus, Zap, BookmarkPlus, ArrowRightLeft, Copy, Sparkles, Flame, TrendingUp, Camera } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -20,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { syncWidgetNutrition, syncWidgetWeek } from "@/lib/nutritionWidget";
 import FoodPickerDialog, { PickedItem } from "./FoodPickerDialog";
 import AIFoodScanDialog from "./AIFoodScanDialog";
-import AdaptiveTdeeCard, { ADAPTIVE_CHANGED_EVENT, NUTRITION_GOALS_SAVED_EVENT, readAdaptiveEnabled, setAdaptiveEnabledEverywhere, writeAdaptiveEnabled } from "./AdaptiveTdeeCard";
+import AdaptiveTdeeCard, { ADAPTIVE_CHANGED_EVENT, NUTRITION_GOALS_SAVED_EVENT, notifyGoalsSaved, readAdaptiveEnabled, setAdaptiveEnabledEverywhere, writeAdaptiveEnabled } from "./AdaptiveTdeeCard";
 import { Switch } from "@/components/ui/switch";
 import MealSuggestions, { slotForNow } from "./MealSuggestions";
 import DayGoalSuggestions from "./DayGoalSuggestions";
@@ -45,7 +48,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { friendlyError } from "@/lib/friendlyError";
 
-interface Props { userId: string; isHonorary?: boolean }
+interface Props { userId: string; isHonorary?: boolean; /** Kost-fliken visas just nu (vyn hålls monterad i bakgrunden). */ active?: boolean }
 
 const DEFAULT_SLOTS = ["frukost", "lunch", "middag", "mellanmål"];
 
@@ -93,7 +96,7 @@ const FEELINGS = [
   { key: "full", emoji: "😮‍💨", label: "Mätt" },
 ];
 
-const DEFAULT_TARGETS: { kcal: number; protein_g: number; fat_g: number; carbs_g: number; fiber_g: number | null } = { kcal: 2000, protein_g: 100, fat_g: 60, carbs_g: 265, fiber_g: null };
+const DEFAULT_TARGETS: { kcal: number; protein_g: number; fat_g: number; carbs_g: number; fiber_g: number | null } = { kcal: 2000, protein_g: 100, fat_g: 70, carbs_g: 250, fiber_g: null };
 
 interface SortableMealProps {
   meal: string;
@@ -236,7 +239,7 @@ function writeLocalSlots(uid: string, slots: string[]) {
 }
 const sameSlots = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-export default function NutritionView({ userId, isHonorary: isHonoraryProp = false }: Props) {
+export default function NutritionView({ userId, isHonorary: isHonoraryProp = false, active = true }: Props) {
   const appSettings = useAppSettings();
   const isHonorary = isHonoraryProp || appSettings.ai_food_for_all;
   const [date, setDate] = useState(() => new Date());
@@ -265,6 +268,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
   const [burned, setBurned] = useState(0);
   // Samma källa som Hem: health_daily.activeCalories från hälsoappen.
   const [activeKcal, setActiveKcal] = useState<number | null>(null);
+  const [weightIntent, setWeightIntent] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [quickSaving, setQuickSaving] = useState(false);
@@ -465,6 +469,25 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, dateKey]);
 
+  // Bara det senaste svaret för visat datum får sätta siffrorna.
+  const burnSeq = useRef(0);
+  const activeKcalSeq = useRef(0);
+  function reloadBurned() {
+    const seq = ++burnSeq.current;
+    const failed = () => { if (seq === burnSeq.current) setBurned(0); };
+    loadWorkoutBurned(userId, dateKey).then((v) => { if (seq === burnSeq.current) setBurned(v); }).catch(failed);
+  }
+  function reloadActiveKcal() {
+    const seq = ++activeKcalSeq.current;
+    loadStoredHealthDays(userId, 31)
+      .then((rows) => {
+        if (seq !== activeKcalSeq.current) return;
+        const row = rows.find((r) => r.day === dateKey);
+        setActiveKcal(row && row.activeCalories > 0 ? row.activeCalories : null);
+      })
+      .catch(() => { if (seq === activeKcalSeq.current) setActiveKcal(null); });
+  }
+
   const feelKey = `grim-meal-feel:${userId}:${dateKey}`;
   useEffect(() => {
     let cancelled = false;
@@ -488,15 +511,28 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
         try { localStorage.removeItem(feelKey); } catch { /* ignore */ }
         if (!cancelled) setFeelings(remote);
       });
-    loadWorkoutBurned(userId, dateKey).then(setBurned).catch(() => setBurned(0));
-    loadStoredHealthDays(userId, 31)
-      .then((rows) => {
-        const row = rows.find((r) => r.day === dateKey);
-        setActiveKcal(row && row.activeCalories > 0 ? row.activeCalories : null);
-      })
-      .catch(() => setActiveKcal(null));
+    reloadBurned();
+    reloadActiveKcal();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feelKey, userId, dateKey]);
+
+  // Kost hålls monterad: Förbränt ska följa klarmarkerade pass, offlinekön och ny vikt/kön/ålder i profilen.
+  useEffect(() => {
+    const onChange = () => reloadBurned();
+    const events = [WORKOUTS_CHANGED_EVENT, OFFLINE_FLUSHED_EVENT, PROFILE_UPDATED_EVENT, WEIGHT_CHANGED_EVENT];
+    for (const ev of events) window.addEventListener(ev, onChange);
+    return () => { for (const ev of events) window.removeEventListener(ev, onChange); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, dateKey]);
+  // När fliken visas igen: hämta Förbränt och Aktiva kcal för visat datum (första visningen sköts av effekten ovan).
+  const wasActive = useRef(active);
+  useEffect(() => {
+    const was = wasActive.current;
+    wasActive.current = active;
+    if (active && !was) { reloadBurned(); reloadActiveKcal(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   function setFeeling(meal: string, k: string | null) {
     hapticLight();
@@ -678,8 +714,9 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
   }
 
   const isToday = dateKey === toLocalDateKey(new Date());
+  // Genvägar från Hem: läses varje gång Kost visas, inte bara första gången vyn laddas.
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !active) return;
     const action = sessionStorage.getItem("grim_nutrition_action");
     if (!action) return;
     sessionStorage.removeItem("grim_nutrition_action");
@@ -687,10 +724,11 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
       const slot = slotForNow();
       setPicker(allSlots.find((meal) => meal.toLowerCase() === slot) || allSlots[0] || slot);
     } else if (action === "weight") {
-      document.getElementById("nutrition-weight-entry")?.scrollIntoView({ block: "center" });
-      document.getElementById("nutrition-weight-input")?.focus({ preventScroll: true });
+      // Översikten byter till Vikt och fokuserar fältet när det finns i sidan.
+      try { sessionStorage.setItem("grim_nutrition_insights_tab", "weight"); } catch { /* ignore */ }
+      setWeightIntent((n) => n + 1);
     }
-  }, [loaded, allSlots]);
+  }, [loaded, allSlots, active]);
   const dateLabel = date.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -869,7 +907,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
 
       <WaterTracker userId={userId} dateKey={dateKey} goalMl={waterGoal} />
 
-      <Suspense fallback={null}><NutritionInsights userId={userId} dateKey={dateKey} targets={targets} refreshKey={logs.length + Math.round(totals.kcal)} /></Suspense>
+      <Suspense fallback={null}><NutritionInsights userId={userId} dateKey={dateKey} targets={targets} refreshKey={logs.length + Math.round(totals.kcal)} active={active} weightIntent={weightIntent} /></Suspense>
 
       <AIFoodScanDialog
         open={!!scanMeal}
@@ -957,7 +995,7 @@ export default function NutritionView({ userId, isHonorary: isHonoraryProp = fal
         </div>
       )}
 
-      <NutritionGoalsDialog open={goalsOpen} onOpenChange={setGoalsOpen} userId={userId} onSaved={load} />
+      <NutritionGoalsDialog open={goalsOpen} onOpenChange={setGoalsOpen} userId={userId} onSaved={() => { void load(); notifyGoalsSaved(); }} />
       <MealTemplatesDialog
         open={templatesOpen}
         onClose={() => setTemplatesOpen(false)}

@@ -1,9 +1,10 @@
 import { logBodyWeight } from "@/lib/bodyWeight";
+import { notifyProfileUpdated } from "@/lib/profileBasics";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ACTIVITY_LABEL, ActivityLevel, GOAL_LABEL, GoalType, calcBMR, calcTDEE, distributeMacros, kcalForWeeklyChange, macrosForWeeklyLoss } from "@/lib/nutritionCalc";
+import { ACTIVITY_LABEL, ActivityLevel, GOAL_LABEL, GoalType, calcBMR, calcTDEE, distributeMacros, kcalForWeeklyChange, macrosForWeeklyLoss, parseGender, profileGenderValue } from "@/lib/nutritionCalc";
 import { MICROS, type MicroKey } from "@/lib/micronutrients";
 import { useToast } from "@/hooks/use-toast";
 import { validateNumber, parseDecimal, macroKcal, kcalDeviation, formatDecimal } from "@/lib/inputValidation";
@@ -80,7 +81,7 @@ export default function NutritionGoalsDialog({ open, onOpenChange, userId, onSav
         if (cw) setWeight(formatDecimal(cw));
         setInitialWeight(cw != null ? Number(cw) : null);
         if ((prof as any).height_cm) setHeight(formatDecimal((prof as any).height_cm));
-        if (prof.gender === "female" || prof.gender === "male") setGender(prof.gender);
+        setGender(parseGender(prof.gender));
       }
       const { data: g } = await supabase.from("nutrition_goals").select("*").eq("user_id", userId).maybeSingle();
       if (g) {
@@ -145,8 +146,10 @@ export default function NutritionGoalsDialog({ open, onOpenChange, userId, onSav
     const w = validateNumber(weight, "bodyWeightKg").value;
     const h = validateNumber(height, "heightCm").value;
     if (a || w || h) {
-      const { error: pErr } = await supabase.from("profiles").update({ age: a, weight_kg: w, height_cm: h, ...(gender ? { gender } : {}) } as any).eq("user_id", userId);
+      const { error: pErr } = await supabase.from("profiles").update({ age: a, weight_kg: w, height_cm: h, ...(gender ? { gender: profileGenderValue(gender) } : {}) } as any).eq("user_id", userId);
       if (pErr) { setSaving(false); toast({ title: "Kunde inte spara", description: friendlyError(pErr), variant: "destructive" }); return; }
+      // Träning och Kost räknar förbränning på profilens vikt, kön och ålder.
+      notifyProfileUpdated();
     }
     // Varje ändrad vikt sparas som dagens vägning så att målviktsgrafen följer den.
     if (w && initialWeight != null && Math.abs(w - initialWeight) > 0.01 || (w && initialWeight == null)) {

@@ -540,10 +540,10 @@ const HomeView = ({ userId, onNavigate, isHonorary = false, active = true }: Hom
         </p>
       </header>
 
-      <nav className="grid grid-cols-3 gap-2" aria-label="Snabbval">
+      <nav className={`grid ${nutritionOn ? "grid-cols-3" : "grid-cols-1"} gap-2`} aria-label="Snabbval">
         <Button variant={focus === "nutrition" ? "outline" : "default"} className={`h-auto min-h-14 flex-col gap-1 px-1 py-2 text-xs ${focus === "nutrition" ? "order-2" : "order-1"}`} onClick={() => onNavigate("workout")}><Dumbbell />Starta pass</Button>
         {nutritionOn && <Button variant={focus === "nutrition" ? "default" : "outline"} className={`h-auto min-h-14 flex-col gap-1 px-1 py-2 text-xs ${focus === "nutrition" ? "order-1" : "order-2"}`} onClick={() => { sessionStorage.setItem("grim_nutrition_action", "food"); onNavigate("nutrition"); }}><Apple />Logga mat</Button>}
-        <Button variant="outline" className="order-3 h-auto min-h-14 flex-col gap-1 px-1 py-2 text-xs" onClick={() => { sessionStorage.setItem("grim_nutrition_action", "weight"); sessionStorage.setItem("grim_nutrition_insights_tab", "weight"); onNavigate("nutrition"); }}><Scale />Logga vikt</Button>
+        {nutritionOn && <Button variant="outline" className="order-3 h-auto min-h-14 flex-col gap-1 px-1 py-2 text-xs" onClick={() => { sessionStorage.setItem("grim_nutrition_action", "weight"); sessionStorage.setItem("grim_nutrition_insights_tab", "weight"); onNavigate("nutrition"); }}><Scale />Logga vikt</Button>}
       </nav>
 
       {/* 1. Today's workout — most important */}

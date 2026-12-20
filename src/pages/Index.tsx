@@ -1157,7 +1157,7 @@ const Index = () => {
             )
           )}
 
-          {keep("nutrition") && <div hidden={tab !== "nutrition"} className={tab === "nutrition" ? "tab-transition-in" : undefined}><NutritionView userId={user.id} isHonorary={isHonorary} /></div>}
+          {keep("nutrition") && <div hidden={tab !== "nutrition"} className={tab === "nutrition" ? "tab-transition-in" : undefined}><NutritionView active={tab === "nutrition"} userId={user.id} isHonorary={isHonorary} /></div>}
           {tab === "calc" &&
             <ToolsTab userId={user.id} isAdmin={userRole === "admin"} isHonorary={isHonorary} userRole={userRole} onLogout={handleLogout} onViewUserPlan={(targetUserId) => { setAdminViewUserId(targetUserId); setTab("workout"); }} onStartPlan={() => { localStorage.setItem("grim_start_plan_from_settings", "1"); setTab("workout"); }} />
           }

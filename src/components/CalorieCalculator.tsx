@@ -1,3 +1,4 @@
+import { parseGender } from "@/lib/nutritionCalc";
 import { useEffect, useRef, useState } from "react";
 import { useProfileBasics } from "@/lib/profileBasics";
 import { parseNum } from "@/lib/inputValidation";
@@ -51,8 +52,8 @@ const CalorieCalculator = () => {
   useEffect(() => {
     if (prefilled.current || !profile) return;
     prefilled.current = true;
-    if (profile.gender === "kvinna") setGender("female");
-    else if (profile.gender === "man") setGender("male");
+    const g = parseGender(profile.gender);
+    if (g) setGender(g);
     if (profile.age) setAge(String(profile.age));
     if (profile.weightKg) setWeight(String(profile.weightKg));
     if (profile.heightCm) setHeight(String(profile.heightCm));

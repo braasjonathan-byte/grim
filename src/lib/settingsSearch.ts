@@ -14,7 +14,7 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { label: "Ljud-feedback", category: "training", keywords: "ljud feedback", anchor: "Ljud-feedback" },
   { label: "Vilotimer", category: "training", keywords: "vila timer set", anchor: "Vilotimer efter set" },
   { label: "Håll skärmen vaken", category: "training", keywords: "skärm lås", anchor: "Håll skärmen vaken" },
-  { label: "Kostmål", category: "nutrition", keywords: "kalorier protein fett kolhydrater makro mål", anchor: "" },
+  { label: "Kostmål", category: "nutrition", keywords: "kalorier protein fett kolhydrater makro mål", anchor: "Kostmål (kcal och makron)" },
   { label: "Periodisk fasta", category: "nutrition", keywords: "fasta kost", anchor: "Periodisk fasta i Kost" },
   { label: "Notiser", category: "permissions", keywords: "push påminnelse behörighet", anchor: "" },
   { label: "Statistikens sektioner", category: "stats", keywords: "statistik visa dölj", anchor: "Sektioner" },

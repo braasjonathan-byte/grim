@@ -47,7 +47,7 @@ export const helpCategories: HelpCategory[] = [
     icon: Apple,
     tips: [
       "Logga måltider och följ kalorier, protein, fett och kolhydrater dagligen.",
-      "Sätt egna mål för energi och makron via 'Mål' – eller använd kalorikalkylatorn under Verktyg.",
+      "Sätt egna mål för energi och makron via Kostmeny → Näringsmål (eller Verktyg → Inställningar → Kost → Kostmål) – eller använd kalorikalkylatorn under Verktyg.",
       "Tryck '+ Lägg till' i en måltid för att söka livsmedel, skanna streckkod, hitta restaurangmat eller lägga in eget livsmedel.",
       "Hedersmedlemmar kan AI-skanna näringsinnehåll från en bild på en innehållsförteckning.",
       "Bläddra mellan dagar med pilarna i toppen – tryck 'Gå till idag' för att hoppa tillbaka.",

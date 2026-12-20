@@ -274,3 +274,14 @@ export function unitHint(unit: string, name?: string | null, dbPieceG?: number |
 }
 
 export const UNITS = ["g", "kg", "dl", "ml", "msk", "tsk", "st", "portion"] as const;
+
+/** Könet som beräkningarna använder. Profilen sparar "man"/"kvinna"/"annat"; äldre rader kan ha "male"/"female". */
+export type CalcGender = "male" | "female";
+export function parseGender(value: unknown): CalcGender | null {
+  const g = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (g === "man" || g === "male" || g === "m") return "male";
+  if (g === "kvinna" || g === "female" || g === "f" || g === "k") return "female";
+  return null;
+}
+/** Värdet som sparas i profiles.gender – samma som rullgardinen i Profil. */
+export const profileGenderValue = (g: CalcGender): "man" | "kvinna" => (g === "male" ? "man" : "kvinna");

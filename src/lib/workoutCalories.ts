@@ -1,5 +1,23 @@
 import { formatUtcDate, getPlanDayDateValue } from "@/lib/workoutDayUtils";
 import { parseNum } from "@/lib/inputValidation";
+import { parseGender } from "@/lib/nutritionCalc";
+import { parseHealthMeta, HC_META_KEY } from "@/lib/healthWorkoutMeta";
+
+/**
+ * Uppmätta kalorier för passet, om sådana finns: en explicit loggad siffra (`__strava_calories`) går först,
+ * därefter klockans/hälsoappens värde i `__hc_meta__` (kcal, annars activeKcal). Annars null – inget hittas på.
+ */
+export function measuredWorkoutKcal(loggedWeights: Record<string, any> | null | undefined): number | null {
+  if (!loggedWeights || typeof loggedWeights !== "object") return null;
+  const positive = (v: unknown): number | null => {
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const explicit = positive((loggedWeights as any).__strava_calories);
+  if (explicit) return explicit;
+  const meta = parseHealthMeta((loggedWeights as any)[HC_META_KEY]);
+  return positive(meta?.kcal) ?? positive(meta?.activeKcal);
+}
 
 // Compute date for a plan week/day given a plan start date
 export const getPlanDayDate = (planStart: string | null, week: number, dayAbbr: string): string | null => {
@@ -22,10 +40,8 @@ export const estimateCalories = (
   gender: string | null,
   age: number | null
 ): number => {
-  const stravaCalories = Number((loggedWeights as any)?.__strava_calories);
-  if (Number.isFinite(stravaCalories) && stravaCalories > 0) {
-    return Math.round(stravaCalories);
-  }
+  const measured = measuredWorkoutKcal(loggedWeights);
+  if (measured) return measured;
 
   const lines = details.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
   const condRegex = /\d+\s*min|\d+\s*km|\/km|löpning|roddmaskin|cykel|cykling|simning|jogg|promenad|(?<![-\w])gång(?![-\w])|intervallträning|stair\s*machine|trappmaskin/i;
@@ -109,12 +125,11 @@ export const estimateCalories = (
 
   // 4) Optional HR-based override (only when session is purely cardio)
   if (loggedPulse && loggedPulse > 0 && loggedPulse < 250 && age && totalCondMin > 0 && strengthMinutes === 0) {
-    let kcalPerMin: number;
-    if (gender === 'male') {
-      kcalPerMin = (-55.0969 + 0.6309 * loggedPulse + 0.1988 * weightKg + 0.2017 * age) / 4.184;
-    } else {
-      kcalPerMin = (-20.4022 + 0.4472 * loggedPulse - 0.1263 * weightKg + 0.074 * age) / 4.184;
-    }
+    const male = (-55.0969 + 0.6309 * loggedPulse + 0.1988 * weightKg + 0.2017 * age) / 4.184;
+    const female = (-20.4022 + 0.4472 * loggedPulse - 0.1263 * weightKg + 0.074 * age) / 4.184;
+    const g = parseGender(gender);
+    // Okänt kön ("annat"/tomt): medelvärdet av formlerna, precis som medel-BMR i kostmålen.
+    const kcalPerMin = g === "male" ? male : g === "female" ? female : (male + female) / 2;
     if (kcalPerMin > 0) {
       const hrKcal = kcalPerMin * totalCondMin;
       totalKcal = Math.max(totalKcal, hrKcal);

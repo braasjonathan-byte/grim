@@ -42,8 +42,9 @@ export interface HistorySession {
 }
 
 export const WORKOUTS_CHANGED_EVENT = "grim:workouts-changed";
-export const notifyWorkoutsChanged = (userId?: string) => {
-  try { window.dispatchEvent(new CustomEvent(WORKOUTS_CHANGED_EVENT)); } catch { /* non-browser */ }
+/** `origin` låter avsändaren hoppa över sin egen omladdning (Träning har redan det nya läget i minnet). */
+export const notifyWorkoutsChanged = (userId?: string, origin?: string) => {
+  try { window.dispatchEvent(new CustomEvent(WORKOUTS_CHANGED_EVENT, { detail: origin ? { origin } : undefined })); } catch { /* non-browser */ }
   // Achievements/titles are recomputed from the remaining data (and relocked if no longer earned).
   if (userId) import("@/lib/achievementSync").then((m) => m.syncAchievements(userId)).catch(() => null);
 };

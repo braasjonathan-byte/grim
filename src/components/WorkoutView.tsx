@@ -27,6 +27,9 @@ import { toast } from "sonner";
 import { showUndoToast } from "@/lib/undoToast";
 import { PastWorkoutsDialog, DeleteWorkoutConfirm } from "@/components/workout/WorkoutHistoryDialogs";
 import { WORKOUTS_CHANGED_EVENT, notifyWorkoutsChanged, sessionFromCompletion, type HistorySession } from "@/lib/workoutHistory";
+import { PROFILE_UPDATED_EVENT } from "@/lib/profileBasics";
+import { WEIGHT_CHANGED_EVENT } from "@/lib/bodyWeight";
+const WORKOUT_VIEW_ORIGIN = "workout-view";
 import SetRowsEditor, { validateSetRows, type SetRow } from "@/components/workout/SetRowsEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchOwnCompletions } from "@/lib/workoutCompletionsCache";
@@ -668,6 +671,23 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
     return () => { cancelled = true; };
   }, [userId]);
 
+  // Träning hålls monterad: ny vikt, kön eller ålder från Profil/Kost ska slå igenom i passets kcal-rad direkt.
+  useEffect(() => {
+    let cancelled = false;
+    const reloadBody = () => {
+      supabase.from("profiles").select("weight_kg, gender, age").eq("user_id", userId).maybeSingle().then(({ data }) => {
+        if (cancelled || !data) return;
+        const w = parseNum((data as any).weight_kg);
+        setProfileWeight(w > 0 ? w : null);
+        setProfileGender(data.gender || null);
+        setProfileAge(data.age || null);
+      });
+    };
+    window.addEventListener(PROFILE_UPDATED_EVENT, reloadBody);
+    window.addEventListener(WEIGHT_CHANGED_EVENT, reloadBody);
+    return () => { cancelled = true; window.removeEventListener(PROFILE_UPDATED_EVENT, reloadBody); window.removeEventListener(WEIGHT_CHANGED_EVENT, reloadBody); };
+  }, [userId]);
+
   const refreshSocialInteractions = useCallback(async () => {
     const [{ data: friendCommentsData }, { data: likesData }, social] = await Promise.all([
       supabase.from("workout_comments").select("*").eq("target_user_id", userId).order("created_at", { ascending: true }),
@@ -1284,6 +1304,13 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
       skipped: false,
       user_comment: finalComment,
     });
+    // Kost → Förbränt, Hem och widgeten räknar om när passet är sparat (eller lagt i kön). En stoppad
+    // sparning har återställt läget och ska inte annonseras. Träning har redan läget och laddar inte om sig själv.
+    const savedDone: boolean = await new Promise((resolve) => {
+      setCompletions((prev: Record<string, any>) => { resolve(!!prev[key]?.done); return prev; });
+    });
+    const announce = () => { if (savedDone === newDone) notifyWorkoutsChanged(userId, WORKOUT_VIEW_ORIGIN); };
+    if (!newDone) announce();
 
     if (newDone) {
       const plan = plans.find((p) => p.week === week && p.day === day);
@@ -1366,6 +1393,9 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
           });
         }
       } catch {}
+
+      // Konditionsraderna är nu sparade: övriga vyer kan läsa passet komplett.
+      announce();
 
       // Short "Bra jobbat!" celebration with a summary of the session
       // Underlag för coachens passammanfattning (hedersmedlemmar): exakt det som just sparades.
@@ -2485,7 +2515,7 @@ const WorkoutView = ({ userId, isAdmin = false, isHonorary = false, onBack, acti
   const [deleteWorkoutAsk, setDeleteWorkoutAsk] = useState<PlanDay | null>(null);
   const [showPastWorkouts, setShowPastWorkouts] = useState(false);
   useEffect(() => {
-    const refresh = () => fetchData();
+    const refresh = (e: Event) => { if ((e as CustomEvent).detail?.origin === WORKOUT_VIEW_ORIGIN) return; fetchData(); };
     window.addEventListener(WORKOUTS_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(WORKOUTS_CHANGED_EVENT, refresh);
   }, [fetchData]);
